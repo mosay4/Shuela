@@ -1,0 +1,170 @@
+// Single source of client state: session, preferences, published config (texts/theme/rules/elements),
+// catalog and the signed-in student's home data. Screens read it through AppScope.
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shuela_ui/shuela_ui.dart';
+import 'native.dart';
+
+const kApiBase = String.fromEnvironment('SHUELA_API', defaultValue: 'https://148.230.115.21:19443');
+
+class AppState extends ChangeNotifier {
+  AppState._();
+  static final AppState I = AppState._();
+
+  late final Api api;
+  late SharedPreferences prefs;
+  String? token;
+  String lang = 'ar';
+  ThemeMode themeMode = ThemeMode.system;
+  bool reduceMotionPref = false;
+  bool firstRun = true;
+  bool guest = false;
+
+  Map<String, dynamic> catalog = const {};
+  bool catalogFromCache = false;
+  Map<String, dynamic>? home;
+  int serverOffsetMs = 0;
+  Map<String, dynamic> authConfig = const {};
+  final ambient = AmbientController();
+
+  /// Fired when the server rejects the session so the UI can return to sign-in.
+  final sessionExpired = StreamController<void>.broadcast();
+
+  Map<String, dynamic> get config => (catalog['config'] as Map?)?.cast<String, dynamic>() ?? const {};
+  Map<String, dynamic> get rules => (catalog['rules'] as Map?)?.cast<String, dynamic>() ?? const {};
+  ShuelaTokens get tokens => ShuelaTokens.fromConfig((config['theme'] as Map?)?.cast<String, dynamic>());
+  Strings get strings => Strings(lang, (config['texts'] as Map?)?.cast<String, dynamic>() ?? const {});
+  bool get signedIn => token != null;
+  int get now => DateTime.now().millisecondsSinceEpoch + serverOffsetMs;
+  Map<String, dynamic>? get me => (home?['me'] as Map?)?.cast<String, dynamic>();
+
+  List<Map<String, dynamic>> get courses => ((catalog['courses'] as List?) ?? const []).cast<Map<String, dynamic>>();
+  Map<String, dynamic>? course(String id) { for (final c in courses) { if (c['id'] == id) return c; } return null; }
+
+  /// Element overrides from the control centre (hidden / sort / label / action).
+  Map<String, dynamic> element(String id) => ((config['elements'] as Map?)?[id] as Map?)?.cast<String, dynamic>() ?? const {};
+  bool visible(String id) => element(id)['hidden'] != true;
+
+  Map<String, dynamic>? subscription(String courseId) {
+    for (final s in ((home?['subscriptions'] as List?) ?? const [])) { if (s['courseId'] == courseId) return (s as Map).cast<String, dynamic>(); }
+    return null;
+  }
+
+  Map<String, dynamic>? openOrder(String courseId) {
+    for (final o in ((home?['orders'] as List?) ?? const [])) { if (o['courseId'] == courseId) return (o as Map).cast<String, dynamic>(); }
+    return null;
+  }
+
+  Future<void> init() async {
+    prefs = await SharedPreferences.getInstance();
+    lang = prefs.getString('lang') ?? 'ar';
+    themeMode = ThemeMode.values[(prefs.getInt('theme') ?? 0).clamp(0, 2)];
+    reduceMotionPref = prefs.getBool('reduceMotion') ?? false;
+    Sounds.enabled = prefs.getBool('sounds') ?? true;
+    firstRun = !(prefs.getBool('seenSplash') ?? false);
+    token = await Native.readToken();
+    api = Api(baseUrl: kApiBase, token: () async => token, lang: lang, onUnauthorized: (_) { if (token != null) _expire(); });
+    // Last cached catalog first so the app opens instantly (and offline).
+    try { final c = await Api.getLocal('_', 'catalog'); if (c is Map) catalog = c.cast<String, dynamic>(); } catch (_) {}
+    if (token != null) { try { final h = await Api.getLocal(token!.substring(0, 8), 'home'); if (h is Map) home = h.cast<String, dynamic>(); } catch (_) {} }
+  }
+
+  void _expire() {
+    token = null; home = null;
+    Native.writeToken(null);
+    sessionExpired.add(null);
+    notifyListeners();
+  }
+
+  Future<void> markSplashSeen() async { firstRun = false; await prefs.setBool('seenSplash', true); }
+
+  Future<void> refreshCatalog() async {
+    final r = await api.cachedGet('/api/v1/catalog', 'catalog');
+    catalog = (r.data as Map).cast<String, dynamic>();
+    catalogFromCache = r.fromCache;
+    final st = catalog['serverTime'];
+    if (st is int && !r.fromCache) serverOffsetMs = st - DateTime.now().millisecondsSinceEpoch;
+    Api.putLocal('_', 'catalog', catalog);
+    notifyListeners();
+  }
+
+  Future<void> refreshHome() async {
+    if (token == null) { home = null; notifyListeners(); return; }
+    try {
+      final h = await api.get('/api/v1/me/home');
+      home = (h as Map).cast<String, dynamic>();
+      final st = home!['serverTime'];
+      if (st is int) serverOffsetMs = st - DateTime.now().millisecondsSinceEpoch;
+      Api.putLocal(token!.substring(0, 8), 'home', home!);
+      final l = me?['lang'];
+      if (l is String && l != lang && prefs.getString('lang') == null) await setLang(l, sync: false);
+    } on ApiException catch (e) {
+      if (!e.isOffline) rethrow;
+    }
+    notifyListeners();
+  }
+
+  Future<void> loadAuthConfig() async {
+    try { authConfig = ((await api.get('/api/v1/auth/config')) as Map).cast<String, dynamic>(); } catch (_) {}
+  }
+
+  Future<void> signedInWith(String t) async {
+    token = t; guest = false;
+    await Native.writeToken(t);
+    await refreshHome();
+    notifyListeners();
+  }
+
+  Future<void> continueAsGuest() async { guest = true; notifyListeners(); }
+
+  Future<void> logout() async {
+    final t = token;
+    try { await api.post('/api/v1/auth/logout'); } catch (_) {}
+    if (t != null) await Api.clearAccount(t.substring(0, 8));
+    token = null; home = null; guest = false;
+    await Native.writeToken(null);
+    notifyListeners();
+  }
+
+  Future<void> setLang(String l, {bool sync = true}) async {
+    lang = l; api.lang = l;
+    await prefs.setString('lang', l);
+    ambient.pulse();
+    notifyListeners();
+    if (sync && token != null) { try { await api.patch('/api/v1/me', {'lang': l}); } catch (_) {} }
+  }
+
+  Future<void> setTheme(ThemeMode m) async { themeMode = m; await prefs.setInt('theme', m.index); ambient.pulse(); notifyListeners(); }
+  Future<void> setReduceMotion(bool v) async { reduceMotionPref = v; await prefs.setBool('reduceMotion', v); notifyListeners(); }
+  Future<void> setSounds(bool v) async { Sounds.enabled = v; await prefs.setBool('sounds', v); notifyListeners(); }
+
+  Future<Map<String, dynamic>> deviceBody() async {
+    final d = await Native.device();
+    return {'fingerprint': await Native.fingerprint(), 'model': d.model, 'platform': d.platform};
+  }
+
+  String media(String? id) => api.media(id);
+  Map<String, String> get authHeaders => token == null ? const {} : {'authorization': 'Bearer $token'};
+  String privateFile(String id) => api.url('/api/v1/files/$id');
+}
+
+class AppScope extends InheritedNotifier<AppState> {
+  const AppScope({super.key, required AppState state, required super.child}) : super(notifier: state);
+  static AppState of(BuildContext c) => c.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
+  static AppState read(BuildContext c) => AppState.I;
+}
+
+extension AppX on BuildContext {
+  AppState get app => AppScope.of(this);
+}
+
+/// Shows a friendly message for any API failure (never a fake success).
+void showError(BuildContext context, Object e) {
+  final s = context.s;
+  if (e is ApiException) {
+    showToast(context, e.isOffline ? s.t('common.offline') : e.message, icon: e.isOffline ? Icons.wifi_off_rounded : Icons.info_outline_rounded);
+  } else {
+    showToast(context, s.t('common.error'));
+  }
+}

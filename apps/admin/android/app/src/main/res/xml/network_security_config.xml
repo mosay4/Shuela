@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- HTTPS only. Trusts the system roots plus SHUELA's own CA (until a public domain certificate is set). -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/shuela_ca" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

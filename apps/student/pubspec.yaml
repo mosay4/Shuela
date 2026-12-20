@@ -1,0 +1,34 @@
+name: shuela_student
+description: "SHUELA Education — student app."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  shuela_ui:
+    path: ../../packages/shuela_ui
+  flutter_secure_storage: ^11.2.0
+  shared_preferences: ^2.5.3
+  intl: ^0.20.2
+  flutter_tts: ^4.2.5
+  google_sign_in: ^7.2.0
+  image_picker: ^1.2.4
+  path_provider: ^2.1.7
+  pdf: ^3.14.0
+  share_plus: ^13.3.1
+  url_launcher: ^6.3.3
+  video_player: ^2.14.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

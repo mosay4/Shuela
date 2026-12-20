@@ -1,0 +1,2119 @@
+{
+ "schemaVersion": 1,
+ "texts": {
+  "splash.org_name": {
+   "screen": "splash",
+   "ar": "مؤسسة شعلة التعليمية",
+   "en": "SHUELA Education",
+   "max": 160
+  },
+  "splash.welcome": {
+   "screen": "splash",
+   "ar": "أهلاً بك",
+   "en": "Welcome",
+   "max": 160
+  },
+  "auth.login_title": {
+   "screen": "auth",
+   "ar": "تسجيل الدخول",
+   "en": "Sign in",
+   "max": 160
+  },
+  "auth.email": {
+   "screen": "auth",
+   "ar": "البريد الإلكتروني",
+   "en": "Email",
+   "max": 160
+  },
+  "auth.password": {
+   "screen": "auth",
+   "ar": "كلمة المرور",
+   "en": "Password",
+   "max": 160
+  },
+  "auth.forgot": {
+   "screen": "auth",
+   "ar": "نسيت كلمة المرور؟",
+   "en": "Forgot password?",
+   "max": 160
+  },
+  "auth.login_btn": {
+   "screen": "auth",
+   "ar": "تسجيل الدخول",
+   "en": "Sign in",
+   "max": 160
+  },
+  "auth.google": {
+   "screen": "auth",
+   "ar": "الدخول عبر Google",
+   "en": "Continue with Google",
+   "max": 160
+  },
+  "auth.guest": {
+   "screen": "auth",
+   "ar": "الدخول كزائر",
+   "en": "Continue as guest",
+   "max": 160
+  },
+  "auth.no_account": {
+   "screen": "auth",
+   "ar": "ليس لدي حساب؟",
+   "en": "Don't have an account?",
+   "max": 160
+  },
+  "auth.create_account": {
+   "screen": "auth",
+   "ar": "إنشاء حساب",
+   "en": "Create account",
+   "max": 160
+  },
+  "auth.register_title": {
+   "screen": "auth",
+   "ar": "إنشاء حساب",
+   "en": "Create account",
+   "max": 160
+  },
+  "auth.full_name": {
+   "screen": "auth",
+   "ar": "الاسم الرباعي كما سيظهر في الشهادة",
+   "en": "Full four-part name (as on certificate)",
+   "max": 160
+  },
+  "auth.whatsapp": {
+   "screen": "auth",
+   "ar": "رقم واتساب",
+   "en": "WhatsApp number",
+   "max": 160
+  },
+  "auth.confirm_password": {
+   "screen": "auth",
+   "ar": "تأكيد كلمة المرور",
+   "en": "Confirm password",
+   "max": 160
+  },
+  "auth.accept_terms_1": {
+   "screen": "auth",
+   "ar": "أوافق على ",
+   "en": "I agree to the ",
+   "max": 160
+  },
+  "auth.terms_link": {
+   "screen": "auth",
+   "ar": "الشروط",
+   "en": "Terms",
+   "max": 160
+  },
+  "auth.and": {
+   "screen": "auth",
+   "ar": "و",
+   "en": "and",
+   "max": 160
+  },
+  "auth.privacy_link": {
+   "screen": "auth",
+   "ar": "سياسة الخصوصية",
+   "en": "Privacy Policy",
+   "max": 160
+  },
+  "auth.register_btn": {
+   "screen": "auth",
+   "ar": "إنشاء الحساب",
+   "en": "Create account",
+   "max": 160
+  },
+  "auth.have_account": {
+   "screen": "auth",
+   "ar": "لدي حساب بالفعل؟",
+   "en": "Already have an account?",
+   "max": 160
+  },
+  "auth.verify_title": {
+   "screen": "auth",
+   "ar": "تأكيد البريد الإلكتروني",
+   "en": "Verify your email",
+   "max": 160
+  },
+  "auth.verify_hint": {
+   "screen": "auth",
+   "ar": "أدخل الرمز المكوّن من 6 أرقام المرسل إلى",
+   "en": "Enter the 6-digit code sent to",
+   "max": 160
+  },
+  "auth.verify_btn": {
+   "screen": "auth",
+   "ar": "تأكيد",
+   "en": "Verify",
+   "max": 160
+  },
+  "auth.resend": {
+   "screen": "auth",
+   "ar": "إعادة إرسال الرمز",
+   "en": "Resend code",
+   "max": 160
+  },
+  "auth.resend_in": {
+   "screen": "auth",
+   "ar": "إعادة الإرسال خلال",
+   "en": "Resend in",
+   "max": 160
+  },
+  "auth.forgot_title": {
+   "screen": "auth",
+   "ar": "استعادة كلمة المرور",
+   "en": "Reset password",
+   "max": 160
+  },
+  "auth.forgot_hint": {
+   "screen": "auth",
+   "ar": "أدخل بريدك وسنرسل لك رمز الاستعادة",
+   "en": "Enter your email and we'll send a reset code",
+   "max": 160
+  },
+  "auth.send_code": {
+   "screen": "auth",
+   "ar": "إرسال الرمز",
+   "en": "Send code",
+   "max": 160
+  },
+  "auth.code": {
+   "screen": "auth",
+   "ar": "الرمز",
+   "en": "Code",
+   "max": 160
+  },
+  "auth.new_password": {
+   "screen": "auth",
+   "ar": "كلمة المرور الجديدة",
+   "en": "New password",
+   "max": 160
+  },
+  "auth.reset_btn": {
+   "screen": "auth",
+   "ar": "تغيير كلمة المرور",
+   "en": "Change password",
+   "max": 160
+  },
+  "auth.reset_done": {
+   "screen": "auth",
+   "ar": "تم تغيير كلمة المرور وإنهاء الجلسات الأخرى",
+   "en": "Password changed and other sessions signed out",
+   "max": 160
+  },
+  "auth.google_not_ready": {
+   "screen": "auth",
+   "ar": "الدخول عبر Google غير مفعّل بعد",
+   "en": "Google sign-in is not enabled yet",
+   "max": 160
+  },
+  "auth.guest_gate_title": {
+   "screen": "auth",
+   "ar": "سجّل للمتابعة",
+   "en": "Sign in to continue",
+   "max": 160
+  },
+  "auth.guest_gate_body": {
+   "screen": "auth",
+   "ar": "أنشئ حسابًا أو سجّل الدخول، ثم نكمل اشتراكك من حيث توقفت",
+   "en": "Create an account or sign in and we'll continue right where you left off",
+   "max": 160
+  },
+  "auth.passwords_mismatch": {
+   "screen": "auth",
+   "ar": "كلمتا المرور غير متطابقتين",
+   "en": "Passwords do not match",
+   "max": 160
+  },
+  "auth.must_accept": {
+   "screen": "auth",
+   "ar": "يجب الموافقة على الشروط وسياسة الخصوصية",
+   "en": "Please accept the terms and privacy policy",
+   "max": 160
+  },
+  "auth.complete_profile": {
+   "screen": "auth",
+   "ar": "استكمال البيانات",
+   "en": "Complete your profile",
+   "max": 160
+  },
+  "auth.complete_profile_hint": {
+   "screen": "auth",
+   "ar": "أكمل اسمك الرباعي ورقم واتساب لإكمال حسابك",
+   "en": "Add your four-part name and WhatsApp to finish",
+   "max": 160
+  },
+  "device.conflict_title": {
+   "screen": "device",
+   "ar": "حسابك مرتبط بجهاز آخر",
+   "en": "Account linked to another device",
+   "max": 300
+  },
+  "device.conflict_body": {
+   "screen": "device",
+   "ar": "حسابك مرتبط بجهاز آخر. لاستخدام حسابك على هذا الجهاز، يرجى تقديم طلب تغيير الجهاز",
+   "en": "Your account is linked to another device. To use it on this device, please submit a device change request",
+   "max": 300
+  },
+  "device.request_btn": {
+   "screen": "device",
+   "ar": "طلب تغيير الجهاز",
+   "en": "Request device change",
+   "max": 300
+  },
+  "device.contact_support": {
+   "screen": "device",
+   "ar": "التواصل مع الدعم الفني",
+   "en": "Contact support",
+   "max": 300
+  },
+  "device.reason_hint": {
+   "screen": "device",
+   "ar": "اكتب سبب تغيير الجهاز",
+   "en": "Why are you changing device?",
+   "max": 300
+  },
+  "device.send": {
+   "screen": "device",
+   "ar": "إرسال الطلب",
+   "en": "Send request",
+   "max": 300
+  },
+  "device.request_sent": {
+   "screen": "device",
+   "ar": "تم إرسال طلبك للإدارة، وسيصلك إشعار بعد المراجعة",
+   "en": "Your request was sent. You'll be notified after review",
+   "max": 300
+  },
+  "device.pending": {
+   "screen": "device",
+   "ar": "طلب تغيير الجهاز قيد المراجعة",
+   "en": "Device change request under review",
+   "max": 300
+  },
+  "nav.home": {
+   "screen": "nav",
+   "ar": "الرئيسية",
+   "en": "Home",
+   "max": 24
+  },
+  "nav.my_courses": {
+   "screen": "nav",
+   "ar": "دوراتي",
+   "en": "My courses",
+   "max": 24
+  },
+  "nav.certificates": {
+   "screen": "nav",
+   "ar": "شهاداتي",
+   "en": "Certificates",
+   "max": 24
+  },
+  "nav.account": {
+   "screen": "nav",
+   "ar": "حسابي",
+   "en": "Account",
+   "max": 24
+  },
+  "home.morning": {
+   "screen": "home",
+   "ar": "صباح الخير،",
+   "en": "Good morning,",
+   "max": 160
+  },
+  "home.evening": {
+   "screen": "home",
+   "ar": "مساء الخير،",
+   "en": "Good evening,",
+   "max": 160
+  },
+  "home.login": {
+   "screen": "home",
+   "ar": "تسجيل الدخول",
+   "en": "Sign in",
+   "max": 160
+  },
+  "home.continue_learning": {
+   "screen": "home",
+   "ar": "متابعة التعلم",
+   "en": "Continue learning",
+   "max": 160
+  },
+  "home.all": {
+   "screen": "home",
+   "ar": "الكل",
+   "en": "All",
+   "max": 160
+  },
+  "home.subscribe": {
+   "screen": "home",
+   "ar": "اشترك الآن",
+   "en": "Subscribe now",
+   "max": 160
+  },
+  "home.subscribed": {
+   "screen": "home",
+   "ar": "مشترك",
+   "en": "Subscribed",
+   "max": 160
+  },
+  "home.continue": {
+   "screen": "home",
+   "ar": "متابعة",
+   "en": "Continue",
+   "max": 160
+  },
+  "home.pending": {
+   "screen": "home",
+   "ar": "بانتظار الموافقة",
+   "en": "Awaiting approval",
+   "max": 160
+  },
+  "home.beneficiaries": {
+   "screen": "home",
+   "ar": "مستفيدًا",
+   "en": "learners",
+   "max": 160
+  },
+  "home.lessons": {
+   "screen": "home",
+   "ar": "درسًا",
+   "en": "lessons",
+   "max": 160
+  },
+  "home.hours": {
+   "screen": "home",
+   "ar": "ساعات",
+   "en": "hours",
+   "max": 160
+  },
+  "home.discount": {
+   "screen": "home",
+   "ar": "خصم",
+   "en": "OFF",
+   "max": 160
+  },
+  "home.farouq_need_sub": {
+   "screen": "home",
+   "ar": "فاروق متاح للمشتركين في دورة فعّالة",
+   "en": "Farouq is available with an active course",
+   "max": 160
+  },
+  "home.choose_course": {
+   "screen": "home",
+   "ar": "اختر الدورة",
+   "en": "Choose a course",
+   "max": 160
+  },
+  "home.empty": {
+   "screen": "home",
+   "ar": "لا توجد دورات منشورة حاليًا",
+   "en": "No courses yet",
+   "max": 160
+  },
+  "home.login_needed": {
+   "screen": "home",
+   "ar": "سجّل الدخول لعرض هذا القسم",
+   "en": "Sign in to see this section",
+   "max": 160
+  },
+  "level.beginner": {
+   "screen": "level",
+   "ar": "مبتدئ",
+   "en": "Beginner",
+   "max": 24
+  },
+  "level.intermediate": {
+   "screen": "level",
+   "ar": "متوسط",
+   "en": "Intermediate",
+   "max": 24
+  },
+  "level.advanced": {
+   "screen": "level",
+   "ar": "متقدم",
+   "en": "Advanced",
+   "max": 24
+  },
+  "course.about": {
+   "screen": "course",
+   "ar": "نبذة عن الدورة",
+   "en": "About this course",
+   "max": 160
+  },
+  "course.outcomes": {
+   "screen": "course",
+   "ar": "ماذا ستتعلم",
+   "en": "What you'll learn",
+   "max": 160
+  },
+  "course.curriculum": {
+   "screen": "course",
+   "ar": "محاور الدورة",
+   "en": "Curriculum",
+   "max": 160
+  },
+  "course.instructor": {
+   "screen": "course",
+   "ar": "المدرب",
+   "en": "Instructor",
+   "max": 160
+  },
+  "course.features": {
+   "screen": "course",
+   "ar": "مزايا الاشتراك",
+   "en": "What's included",
+   "max": 160
+  },
+  "course.reviews": {
+   "screen": "course",
+   "ar": "آراء المشتركين",
+   "en": "Reviews",
+   "max": 160
+  },
+  "course.write_review": {
+   "screen": "course",
+   "ar": "اكتب رأيك",
+   "en": "Write a review",
+   "max": 160
+  },
+  "course.no_reviews": {
+   "screen": "course",
+   "ar": "لا توجد مراجعات بعد",
+   "en": "No reviews yet",
+   "max": 160
+  },
+  "course.review_hint": {
+   "screen": "course",
+   "ar": "شاركنا تجربتك مع الدورة",
+   "en": "Share your experience",
+   "max": 160
+  },
+  "course.review_sent": {
+   "screen": "course",
+   "ar": "شكرًا! تم نشر رأيك",
+   "en": "Thanks! Your review is live",
+   "max": 160
+  },
+  "course.admin_reply": {
+   "screen": "course",
+   "ar": "رد الإدارة",
+   "en": "Reply from SHUELA",
+   "max": 160
+  },
+  "course.expired": {
+   "screen": "course",
+   "ar": "انتهى الاشتراك",
+   "en": "Expired",
+   "max": 160
+  },
+  "course.renew": {
+   "screen": "course",
+   "ar": "جدّد الاشتراك",
+   "en": "Renew",
+   "max": 160
+  },
+  "course.lesson_count": {
+   "screen": "course",
+   "ar": "درس",
+   "en": "lessons",
+   "max": 160
+  },
+  "course.minutes": {
+   "screen": "course",
+   "ar": "دقيقة",
+   "en": "min",
+   "max": 160
+  },
+  "course.open_course": {
+   "screen": "course",
+   "ar": "الدخول إلى الدورة",
+   "en": "Open course",
+   "max": 160
+  },
+  "checkout.title": {
+   "screen": "checkout",
+   "ar": "الاشتراك في الدورة",
+   "en": "Subscribe",
+   "max": 300
+  },
+  "checkout.renew_title": {
+   "screen": "checkout",
+   "ar": "تجديد الاشتراك",
+   "en": "Renew subscription",
+   "max": 300
+  },
+  "checkout.coupon": {
+   "screen": "checkout",
+   "ar": "كوبون الخصم",
+   "en": "Coupon code",
+   "max": 300
+  },
+  "checkout.apply": {
+   "screen": "checkout",
+   "ar": "تطبيق",
+   "en": "Apply",
+   "max": 300
+  },
+  "checkout.coupon_applied": {
+   "screen": "checkout",
+   "ar": "تم تطبيق الكوبون",
+   "en": "Coupon applied",
+   "max": 300
+  },
+  "checkout.duration": {
+   "screen": "checkout",
+   "ar": "مدة الاشتراك",
+   "en": "Duration",
+   "max": 300
+  },
+  "checkout.days": {
+   "screen": "checkout",
+   "ar": "يومًا",
+   "en": "days",
+   "max": 300
+  },
+  "checkout.total": {
+   "screen": "checkout",
+   "ar": "الإجمالي",
+   "en": "Total",
+   "max": 300
+  },
+  "checkout.currency": {
+   "screen": "checkout",
+   "ar": "العملة",
+   "en": "Currency",
+   "max": 300
+  },
+  "checkout.pay_method": {
+   "screen": "checkout",
+   "ar": "اختر طريقة الدفع",
+   "en": "Choose payment method",
+   "max": 300
+  },
+  "checkout.continue": {
+   "screen": "checkout",
+   "ar": "متابعة",
+   "en": "Continue",
+   "max": 300
+  },
+  "checkout.transfer_to": {
+   "screen": "checkout",
+   "ar": "حوّل المبلغ إلى الحساب التالي",
+   "en": "Transfer the amount to",
+   "max": 300
+  },
+  "checkout.beneficiary": {
+   "screen": "checkout",
+   "ar": "اسم المستفيد",
+   "en": "Beneficiary",
+   "max": 300
+  },
+  "checkout.account": {
+   "screen": "checkout",
+   "ar": "رقم الحساب / المحفظة",
+   "en": "Account / wallet",
+   "max": 300
+  },
+  "checkout.amount": {
+   "screen": "checkout",
+   "ar": "المبلغ",
+   "en": "Amount",
+   "max": 300
+  },
+  "checkout.copy": {
+   "screen": "checkout",
+   "ar": "نسخ",
+   "en": "Copy",
+   "max": 300
+  },
+  "checkout.copied": {
+   "screen": "checkout",
+   "ar": "تم النسخ",
+   "en": "Copied",
+   "max": 300
+  },
+  "checkout.upload_receipt": {
+   "screen": "checkout",
+   "ar": "تم التحويل، رفع السند",
+   "en": "Transferred — upload receipt",
+   "max": 300
+  },
+  "checkout.pick_receipt": {
+   "screen": "checkout",
+   "ar": "اختر صورة السند",
+   "en": "Choose receipt photo",
+   "max": 300
+  },
+  "checkout.order_no": {
+   "screen": "checkout",
+   "ar": "رقم الطلب",
+   "en": "Order no.",
+   "max": 300
+  },
+  "checkout.receipt_done": {
+   "screen": "checkout",
+   "ar": "تم استلام سند الدفع بنجاح. طلبك الآن قيد المراجعة. سيصلك إشعار فور تفعيل اشتراكك",
+   "en": "Receipt received. Your order is under review and you'll be notified once it's activated",
+   "max": 300
+  },
+  "checkout.free_activate": {
+   "screen": "checkout",
+   "ar": "تفعيل الاشتراك",
+   "en": "Activate",
+   "max": 300
+  },
+  "checkout.activated": {
+   "screen": "checkout",
+   "ar": "تم تفعيل اشتراكك",
+   "en": "Your subscription is active",
+   "max": 300
+  },
+  "checkout.no_methods": {
+   "screen": "checkout",
+   "ar": "لا توجد وسائل دفع متاحة لهذه العملة حاليًا",
+   "en": "No payment methods for this currency yet",
+   "max": 300
+  },
+  "checkout.reupload_needed": {
+   "screen": "checkout",
+   "ar": "طلبت الإدارة إعادة رفع السند",
+   "en": "Please upload the receipt again",
+   "max": 300
+  },
+  "checkout.rejected": {
+   "screen": "checkout",
+   "ar": "تم رفض الطلب",
+   "en": "Order rejected",
+   "max": 300
+  },
+  "learn.title": {
+   "screen": "learn",
+   "ar": "دوراتي",
+   "en": "My courses",
+   "max": 300
+  },
+  "learn.start": {
+   "screen": "learn",
+   "ar": "البداية",
+   "en": "Start",
+   "max": 300
+  },
+  "learn.end": {
+   "screen": "learn",
+   "ar": "النهاية",
+   "en": "End",
+   "max": 300
+  },
+  "learn.remaining": {
+   "screen": "learn",
+   "ar": "متبقي",
+   "en": "Left",
+   "max": 300
+  },
+  "learn.day": {
+   "screen": "learn",
+   "ar": "يوم",
+   "en": "days",
+   "max": 300
+  },
+  "learn.hour": {
+   "screen": "learn",
+   "ar": "ساعة",
+   "en": "h",
+   "max": 300
+  },
+  "learn.minute": {
+   "screen": "learn",
+   "ar": "دقيقة",
+   "en": "m",
+   "max": 300
+  },
+  "learn.empty": {
+   "screen": "learn",
+   "ar": "لم تشترك في أي دورة بعد",
+   "en": "You haven't joined a course yet",
+   "max": 300
+  },
+  "learn.browse": {
+   "screen": "learn",
+   "ar": "تصفّح الدورات",
+   "en": "Browse courses",
+   "max": 300
+  },
+  "learn.final_exam": {
+   "screen": "learn",
+   "ar": "الاختبار النهائي",
+   "en": "Final exam",
+   "max": 300
+  },
+  "learn.exam_locked": {
+   "screen": "learn",
+   "ar": "أكمل الدروس المطلوبة لفتح الاختبار",
+   "en": "Complete the required lessons to unlock the exam",
+   "max": 300
+  },
+  "learn.start_exam": {
+   "screen": "learn",
+   "ar": "ابدأ الاختبار",
+   "en": "Start exam",
+   "max": 300
+  },
+  "learn.resume_exam": {
+   "screen": "learn",
+   "ar": "متابعة الاختبار",
+   "en": "Resume exam",
+   "max": 300
+  },
+  "learn.expired_banner": {
+   "screen": "learn",
+   "ar": "انتهى اشتراكك في هذه الدورة. تقدمك وشهاداتك محفوظة",
+   "en": "Your subscription ended. Your progress and certificates are kept",
+   "max": 300
+  },
+  "learn.section_lessons": {
+   "screen": "learn",
+   "ar": "دروس المحور",
+   "en": "Section lessons",
+   "max": 300
+  },
+  "learn.watch": {
+   "screen": "learn",
+   "ar": "مشاهدة",
+   "en": "Watch",
+   "max": 300
+  },
+  "learn.resume": {
+   "screen": "learn",
+   "ar": "متابعة",
+   "en": "Resume",
+   "max": 300
+  },
+  "learn.view_result": {
+   "screen": "learn",
+   "ar": "عرض النتيجة",
+   "en": "View result",
+   "max": 300
+  },
+  "learn.awaiting_result": {
+   "screen": "learn",
+   "ar": "بانتظار النتيجة",
+   "en": "Awaiting result",
+   "max": 300
+  },
+  "player.explain": {
+   "screen": "player",
+   "ar": "اشرح لي يا فاروق",
+   "en": "Explain this, Farouq",
+   "max": 300
+  },
+  "player.save": {
+   "screen": "player",
+   "ar": "حفظ",
+   "en": "Save",
+   "max": 300
+  },
+  "player.saved": {
+   "screen": "player",
+   "ar": "محفوظ",
+   "en": "Saved",
+   "max": 300
+  },
+  "player.download": {
+   "screen": "player",
+   "ar": "تنزيل",
+   "en": "Download",
+   "max": 300
+  },
+  "player.download_unavailable": {
+   "screen": "player",
+   "ar": "التنزيل للمشاهدة دون اتصال يتطلب ترخيص Widevine المحمي، وسيتاح بعد تفعيله من الإدارة",
+   "en": "Offline viewing needs a protected Widevine licence and will be enabled once configured",
+   "max": 300
+  },
+  "player.speed": {
+   "screen": "player",
+   "ar": "السرعة",
+   "en": "Speed",
+   "max": 300
+  },
+  "player.quality": {
+   "screen": "player",
+   "ar": "الجودة",
+   "en": "Quality",
+   "max": 300
+  },
+  "player.auto": {
+   "screen": "player",
+   "ar": "تلقائي",
+   "en": "Auto",
+   "max": 300
+  },
+  "player.lock": {
+   "screen": "player",
+   "ar": "قفل الأزرار",
+   "en": "Lock controls",
+   "max": 300
+  },
+  "player.unlock": {
+   "screen": "player",
+   "ar": "اضغط مطولاً لفك القفل",
+   "en": "Long-press to unlock",
+   "max": 300
+  },
+  "player.next": {
+   "screen": "player",
+   "ar": "التالي",
+   "en": "Next",
+   "max": 300
+  },
+  "player.prev": {
+   "screen": "player",
+   "ar": "السابق",
+   "en": "Previous",
+   "max": 300
+  },
+  "player.autoplay": {
+   "screen": "player",
+   "ar": "تشغيل تلقائي",
+   "en": "Autoplay",
+   "max": 300
+  },
+  "player.attachments": {
+   "screen": "player",
+   "ar": "المرفقات",
+   "en": "Attachments",
+   "max": 300
+  },
+  "player.no_video": {
+   "screen": "player",
+   "ar": "لم يُرفع فيديو هذا الدرس بعد",
+   "en": "This lesson's video isn't uploaded yet",
+   "max": 300
+  },
+  "player.video_error": {
+   "screen": "player",
+   "ar": "تعذّر تشغيل الفيديو",
+   "en": "Couldn't play the video",
+   "max": 300
+  },
+  "farouq.title": {
+   "screen": "farouq",
+   "ar": "فاروق",
+   "en": "Farouq",
+   "max": 400
+  },
+  "farouq.subtitle": {
+   "screen": "farouq",
+   "ar": "مستشارك التعليمي",
+   "en": "Your learning advisor",
+   "max": 400
+  },
+  "farouq.typing": {
+   "screen": "farouq",
+   "ar": "يكتب الآن…",
+   "en": "typing…",
+   "max": 400
+  },
+  "farouq.input": {
+   "screen": "farouq",
+   "ar": "اكتب رسالتك",
+   "en": "Type a message",
+   "max": 400
+  },
+  "farouq.locked_exam": {
+   "screen": "farouq",
+   "ar": "فاروق متوقف مؤقتًا أثناء اختبارك النهائي، ويعود فور التسليم",
+   "en": "Farouq is paused during your final exam and returns once you submit",
+   "max": 400
+  },
+  "farouq.locked_expired": {
+   "screen": "farouq",
+   "ar": "انتهى اشتراكك في هذه الدورة. جدّد للعودة إلى محادثتك المحفوظة",
+   "en": "Your subscription ended. Renew to return to your saved chat",
+   "max": 400
+  },
+  "farouq.disabled": {
+   "screen": "farouq",
+   "ar": "فاروق غير متاح حاليًا",
+   "en": "Farouq is unavailable right now",
+   "max": 400
+  },
+  "farouq.delete_memory": {
+   "screen": "farouq",
+   "ar": "حذف ذاكرة فاروق",
+   "en": "Delete Farouq's memory",
+   "max": 400
+  },
+  "farouq.delete_history": {
+   "screen": "farouq",
+   "ar": "حذف سجل الرسائل",
+   "en": "Delete message history",
+   "max": 400
+  },
+  "farouq.memory_explain": {
+   "screen": "farouq",
+   "ar": "حذف الذاكرة يمسح ما تعلّمه فاروق عنك في هذه الدورة: مستواك وصعوباتك وأسلوب الشرح المفضل. تبقى رسائلك ظاهرة ما لم تحذف السجل.",
+   "en": "Deleting memory erases what Farouq learned about you in this course (level, difficulties, preferred style). Your messages stay unless you delete the history.",
+   "max": 400
+  },
+  "farouq.history_explain": {
+   "screen": "farouq",
+   "ar": "حذف السجل يمسح الرسائل من الشاشة ومن الخادم. لا يحذف الذاكرة.",
+   "en": "Deleting history removes the messages from your screen and the server. It doesn't erase memory.",
+   "max": 400
+  },
+  "farouq.copy": {
+   "screen": "farouq",
+   "ar": "نسخ",
+   "en": "Copy",
+   "max": 400
+  },
+  "farouq.pin": {
+   "screen": "farouq",
+   "ar": "تثبيت",
+   "en": "Pin",
+   "max": 400
+  },
+  "farouq.unpin": {
+   "screen": "farouq",
+   "ar": "إلغاء التثبيت",
+   "en": "Unpin",
+   "max": 400
+  },
+  "farouq.reply": {
+   "screen": "farouq",
+   "ar": "رد",
+   "en": "Reply",
+   "max": 400
+  },
+  "farouq.read_aloud": {
+   "screen": "farouq",
+   "ar": "قراءة بصوت",
+   "en": "Read aloud",
+   "max": 400
+  },
+  "farouq.back_to_moment": {
+   "screen": "farouq",
+   "ar": "العودة إلى هذه اللحظة",
+   "en": "Back to this moment",
+   "max": 400
+  },
+  "farouq.explain_prompt": {
+   "screen": "farouq",
+   "ar": "اشرح لي هذا المقطع",
+   "en": "Explain this part",
+   "max": 400
+  },
+  "farouq.limit_reached": {
+   "screen": "farouq",
+   "ar": "وصلت إلى الحد المسموح لهذا اليوم. يمكنك المتابعة غدًا",
+   "en": "You've reached today's limit. Continue tomorrow",
+   "max": 400
+  },
+  "farouq.attach": {
+   "screen": "farouq",
+   "ar": "إرفاق",
+   "en": "Attach",
+   "max": 400
+  },
+  "farouq.camera": {
+   "screen": "farouq",
+   "ar": "الكاميرا",
+   "en": "Camera",
+   "max": 400
+  },
+  "farouq.mic": {
+   "screen": "farouq",
+   "ar": "تسجيل صوتي",
+   "en": "Voice",
+   "max": 400
+  },
+  "farouq.memory_deleted": {
+   "screen": "farouq",
+   "ar": "تم حذف الذاكرة",
+   "en": "Memory deleted",
+   "max": 400
+  },
+  "farouq.history_deleted": {
+   "screen": "farouq",
+   "ar": "تم حذف السجل",
+   "en": "History deleted",
+   "max": 400
+  },
+  "exam.title": {
+   "screen": "exam",
+   "ar": "الاختبار النهائي",
+   "en": "Final exam",
+   "max": 400
+  },
+  "exam.answered": {
+   "screen": "exam",
+   "ar": "تمت الإجابة على",
+   "en": "Answered",
+   "max": 400
+  },
+  "exam.of": {
+   "screen": "exam",
+   "ar": "من",
+   "en": "of",
+   "max": 400
+  },
+  "exam.review": {
+   "screen": "exam",
+   "ar": "مراجعة الإجابات",
+   "en": "Review answers",
+   "max": 400
+  },
+  "exam.submit": {
+   "screen": "exam",
+   "ar": "تسليم الاختبار",
+   "en": "Submit exam",
+   "max": 400
+  },
+  "exam.submit_confirm": {
+   "screen": "exam",
+   "ar": "هل تريد تسليم الاختبار؟ لا يمكن تعديل الإجابات بعد التسليم",
+   "en": "Submit the exam? Answers can't be changed after submitting",
+   "max": 400
+  },
+  "exam.unanswered_warn": {
+   "screen": "exam",
+   "ar": "بعض الأسئلة بدون إجابة",
+   "en": "Some questions are unanswered",
+   "max": 400
+  },
+  "exam.submitted": {
+   "screen": "exam",
+   "ar": "تم تسليم اختبارك بنجاح. سيتم إعلامك بالنتيجة فور الانتهاء من تصحيح الاختبار",
+   "en": "Your exam was submitted. You'll be notified once grading is complete",
+   "max": 400
+  },
+  "exam.true": {
+   "screen": "exam",
+   "ar": "صح",
+   "en": "True",
+   "max": 400
+  },
+  "exam.false": {
+   "screen": "exam",
+   "ar": "خطأ",
+   "en": "False",
+   "max": 400
+  },
+  "exam.awaiting": {
+   "screen": "exam",
+   "ar": "بانتظار النتيجة",
+   "en": "Awaiting result",
+   "max": 400
+  },
+  "exam.passed": {
+   "screen": "exam",
+   "ar": "مبروك! اجتزت الاختبار النهائي",
+   "en": "Congratulations! You passed",
+   "max": 400
+  },
+  "exam.failed": {
+   "screen": "exam",
+   "ar": "لم تجتز الاختبار هذه المرة",
+   "en": "You didn't pass this time",
+   "max": 400
+  },
+  "exam.retake": {
+   "screen": "exam",
+   "ar": "إعادة الاختبار",
+   "en": "Retake exam",
+   "max": 400
+  },
+  "exam.retake_confirm": {
+   "screen": "exam",
+   "ar": "هل تريد إعادة الاختبار؟ يرجى مراجعة إجاباتك جيدًا. هذه محاولتك الأخيرة، وإذا لم تنجح فلن تحصل على شهادة الدورة",
+   "en": "Retake the exam? Review your answers carefully. This is your last attempt; if you don't pass you won't receive the certificate",
+   "max": 400
+  },
+  "exam.final_fail": {
+   "screen": "exam",
+   "ar": "نعتذر منك، لم تتمكن من اجتياز الاختبار النهائي. شكرًا لاشتراكك معنا",
+   "en": "We're sorry, you didn't pass the final exam. Thank you for learning with us",
+   "max": 400
+  },
+  "exam.your_score": {
+   "screen": "exam",
+   "ar": "درجتك",
+   "en": "Your score",
+   "max": 400
+  },
+  "exam.frozen": {
+   "screen": "exam",
+   "ar": "انتهى اشتراكك قبل التسليم. إجاباتك محفوظة وتُستأنف بعد التجديد",
+   "en": "Your subscription ended before submitting. Your answers are saved until you renew",
+   "max": 400
+  },
+  "exam.name_confirm_title": {
+   "screen": "exam",
+   "ar": "تأكيد اسمك في الشهادة",
+   "en": "Confirm your certificate name",
+   "max": 400
+  },
+  "exam.name_confirm_body": {
+   "screen": "exam",
+   "ar": "سيُكتب هذا الاسم في شهادتك. راجعه الآن لتجنّب تأخير إصدارها",
+   "en": "This name will appear on your certificate. Check it now to avoid delays",
+   "max": 400
+  },
+  "exam.question": {
+   "screen": "exam",
+   "ar": "السؤال",
+   "en": "Question",
+   "max": 400
+  },
+  "exam.your_answer": {
+   "screen": "exam",
+   "ar": "إجابتك",
+   "en": "Your answer",
+   "max": 400
+  },
+  "exam.correct_answer": {
+   "screen": "exam",
+   "ar": "الإجابة الصحيحة",
+   "en": "Correct answer",
+   "max": 400
+  },
+  "exam.view_certificate": {
+   "screen": "exam",
+   "ar": "عرض الشهادة",
+   "en": "View certificate",
+   "max": 400
+  },
+  "certs.title": {
+   "screen": "certs",
+   "ar": "شهاداتي",
+   "en": "My certificates",
+   "max": 300
+  },
+  "certs.empty": {
+   "screen": "certs",
+   "ar": "ستظهر شهاداتك هنا بعد اجتياز الاختبار النهائي",
+   "en": "Your certificates appear here after you pass a final exam",
+   "max": 300
+  },
+  "certs.download": {
+   "screen": "certs",
+   "ar": "تنزيل PDF",
+   "en": "Download PDF",
+   "max": 300
+  },
+  "certs.share": {
+   "screen": "certs",
+   "ar": "مشاركة",
+   "en": "Share",
+   "max": 300
+  },
+  "certs.whatsapp": {
+   "screen": "certs",
+   "ar": "واتساب",
+   "en": "WhatsApp",
+   "max": 300
+  },
+  "certs.number": {
+   "screen": "certs",
+   "ar": "رقم الشهادة",
+   "en": "Certificate no.",
+   "max": 300
+  },
+  "certs.issued": {
+   "screen": "certs",
+   "ar": "تاريخ الإصدار",
+   "en": "Issued",
+   "max": 300
+  },
+  "certs.verified": {
+   "screen": "certs",
+   "ar": "هذه الشهادة صادرة ومعتمدة من مؤسسة شعلة التعليمية",
+   "en": "This certificate is issued and certified by SHUELA Education",
+   "max": 300
+  },
+  "certs.revoked": {
+   "screen": "certs",
+   "ar": "ملغاة",
+   "en": "Revoked",
+   "max": 300
+  },
+  "account.guest_welcome": {
+   "screen": "account",
+   "ar": "أهلاً بك في مؤسسة شعلة التعليمية",
+   "en": "Welcome to SHUELA Education",
+   "max": 300
+  },
+  "account.language": {
+   "screen": "account",
+   "ar": "اللغة",
+   "en": "Language",
+   "max": 300
+  },
+  "account.dark": {
+   "screen": "account",
+   "ar": "الوضع الليلي",
+   "en": "Dark mode",
+   "max": 300
+  },
+  "account.theme_system": {
+   "screen": "account",
+   "ar": "حسب الجهاز",
+   "en": "System",
+   "max": 300
+  },
+  "account.theme_light": {
+   "screen": "account",
+   "ar": "نهاري",
+   "en": "Light",
+   "max": 300
+  },
+  "account.theme_dark": {
+   "screen": "account",
+   "ar": "ليلي",
+   "en": "Dark",
+   "max": 300
+  },
+  "account.support": {
+   "screen": "account",
+   "ar": "الدعم الفني",
+   "en": "Support",
+   "max": 300
+  },
+  "account.about": {
+   "screen": "account",
+   "ar": "عن المؤسسة",
+   "en": "About us",
+   "max": 300
+  },
+  "account.terms": {
+   "screen": "account",
+   "ar": "الشروط والأحكام",
+   "en": "Terms",
+   "max": 300
+  },
+  "account.privacy": {
+   "screen": "account",
+   "ar": "سياسة الخصوصية",
+   "en": "Privacy",
+   "max": 300
+  },
+  "account.logout": {
+   "screen": "account",
+   "ar": "تسجيل الخروج",
+   "en": "Sign out",
+   "max": 300
+  },
+  "account.logout_confirm": {
+   "screen": "account",
+   "ar": "هل تريد تسجيل الخروج؟ يبقى حسابك مرتبطًا بهذا الجهاز",
+   "en": "Sign out? Your account stays linked to this device",
+   "max": 300
+  },
+  "account.profile": {
+   "screen": "account",
+   "ar": "الملف الشخصي",
+   "en": "Profile",
+   "max": 300
+  },
+  "account.my_subs": {
+   "screen": "account",
+   "ar": "اشتراكاتي",
+   "en": "My subscriptions",
+   "max": 300
+  },
+  "account.settings": {
+   "screen": "account",
+   "ar": "الإعدادات",
+   "en": "Settings",
+   "max": 300
+  },
+  "account.reduce_motion": {
+   "screen": "account",
+   "ar": "تقليل الحركة",
+   "en": "Reduce motion",
+   "max": 300
+  },
+  "account.edit_name": {
+   "screen": "account",
+   "ar": "تعديل الاسم",
+   "en": "Edit name",
+   "max": 300
+  },
+  "account.name_locked": {
+   "screen": "account",
+   "ar": "تم إصدار شهادة باسمك. لتصحيح الاسم أرسل طلبًا للإدارة",
+   "en": "A certificate was issued with your name. Send a request to correct it",
+   "max": 300
+  },
+  "account.name_request": {
+   "screen": "account",
+   "ar": "طلب تصحيح الاسم",
+   "en": "Request name correction",
+   "max": 300
+  },
+  "account.change_photo": {
+   "screen": "account",
+   "ar": "تغيير الصورة",
+   "en": "Change photo",
+   "max": 300
+  },
+  "account.arabic": {
+   "screen": "account",
+   "ar": "العربية",
+   "en": "العربية",
+   "max": 300
+  },
+  "account.english": {
+   "screen": "account",
+   "ar": "English",
+   "en": "English",
+   "max": 300
+  },
+  "account.notifications": {
+   "screen": "account",
+   "ar": "الإشعارات",
+   "en": "Notifications",
+   "max": 300
+  },
+  "account.email_label": {
+   "screen": "account",
+   "ar": "البريد",
+   "en": "Email",
+   "max": 300
+  },
+  "account.whatsapp_label": {
+   "screen": "account",
+   "ar": "واتساب",
+   "en": "WhatsApp",
+   "max": 300
+  },
+  "account.id_label": {
+   "screen": "account",
+   "ar": "رقم الطالب",
+   "en": "Student ID",
+   "max": 300
+  },
+  "account.active_until": {
+   "screen": "account",
+   "ar": "فعّال حتى",
+   "en": "Active until",
+   "max": 300
+  },
+  "account.sounds": {
+   "screen": "account",
+   "ar": "الأصوات",
+   "en": "Sounds",
+   "max": 300
+  },
+  "notifications.title": {
+   "screen": "notifications",
+   "ar": "الإشعارات",
+   "en": "Notifications",
+   "max": 160
+  },
+  "notifications.empty": {
+   "screen": "notifications",
+   "ar": "لا توجد إشعارات",
+   "en": "No notifications",
+   "max": 160
+  },
+  "notifications.mark_all": {
+   "screen": "notifications",
+   "ar": "تعليم الكل كمقروء",
+   "en": "Mark all read",
+   "max": 160
+  },
+  "support.title": {
+   "screen": "support",
+   "ar": "الدعم الفني",
+   "en": "Support",
+   "max": 160
+  },
+  "support.input": {
+   "screen": "support",
+   "ar": "اكتب رسالتك للدعم",
+   "en": "Message support",
+   "max": 160
+  },
+  "support.empty": {
+   "screen": "support",
+   "ar": "مرحبًا! كيف يمكننا مساعدتك؟",
+   "en": "Hi! How can we help?",
+   "max": 160
+  },
+  "support.guest_name": {
+   "screen": "support",
+   "ar": "الاسم",
+   "en": "Name",
+   "max": 160
+  },
+  "support.guest_contact": {
+   "screen": "support",
+   "ar": "واتساب أو بريد للتواصل",
+   "en": "WhatsApp or email",
+   "max": 160
+  },
+  "support.start": {
+   "screen": "support",
+   "ar": "بدء المحادثة",
+   "en": "Start chat",
+   "max": 160
+  },
+  "support.whatsapp": {
+   "screen": "support",
+   "ar": "واتساب الدعم",
+   "en": "Support WhatsApp",
+   "max": 160
+  },
+  "common.retry": {
+   "screen": "common",
+   "ar": "إعادة المحاولة",
+   "en": "Retry",
+   "max": 300
+  },
+  "common.error": {
+   "screen": "common",
+   "ar": "حدث خطأ غير متوقع",
+   "en": "Something went wrong",
+   "max": 300
+  },
+  "common.offline": {
+   "screen": "common",
+   "ar": "لا يوجد اتصال بالإنترنت",
+   "en": "You're offline",
+   "max": 300
+  },
+  "common.offline_cached": {
+   "screen": "common",
+   "ar": "تعرض آخر نسخة محفوظة",
+   "en": "Showing saved data",
+   "max": 300
+  },
+  "common.cancel": {
+   "screen": "common",
+   "ar": "إلغاء",
+   "en": "Cancel",
+   "max": 300
+  },
+  "common.confirm": {
+   "screen": "common",
+   "ar": "تأكيد",
+   "en": "Confirm",
+   "max": 300
+  },
+  "common.back": {
+   "screen": "common",
+   "ar": "رجوع",
+   "en": "Back",
+   "max": 300
+  },
+  "common.save": {
+   "screen": "common",
+   "ar": "حفظ",
+   "en": "Save",
+   "max": 300
+  },
+  "common.close": {
+   "screen": "common",
+   "ar": "إغلاق",
+   "en": "Close",
+   "max": 300
+  },
+  "common.ok": {
+   "screen": "common",
+   "ar": "حسنًا",
+   "en": "OK",
+   "max": 300
+  },
+  "common.send": {
+   "screen": "common",
+   "ar": "إرسال",
+   "en": "Send",
+   "max": 300
+  },
+  "common.done": {
+   "screen": "common",
+   "ar": "تم",
+   "en": "Done",
+   "max": 300
+  },
+  "common.delete": {
+   "screen": "common",
+   "ar": "حذف",
+   "en": "Delete",
+   "max": 300
+  },
+  "common.maintenance": {
+   "screen": "common",
+   "ar": "التطبيق في صيانة قصيرة، نعود قريبًا",
+   "en": "We're under short maintenance",
+   "max": 300
+  },
+  "common.update_required": {
+   "screen": "common",
+   "ar": "يتوفر تحديث مطلوب للتطبيق",
+   "en": "An app update is required",
+   "max": 300
+  },
+  "common.see_all": {
+   "screen": "common",
+   "ar": "عرض الكل",
+   "en": "See all",
+   "max": 300
+  },
+  "common.currency_YER": {
+   "screen": "common",
+   "ar": "ر.ي",
+   "en": "YER",
+   "max": 300
+  },
+  "common.currency_SAR": {
+   "screen": "common",
+   "ar": "ر.س",
+   "en": "SAR",
+   "max": 300
+  },
+  "common.currency_USD": {
+   "screen": "common",
+   "ar": "$",
+   "en": "USD",
+   "max": 300
+  }
+ },
+ "elements": [
+  {
+   "id": "home.header",
+   "screen": "home",
+   "type": "section",
+   "label": {
+    "ar": "رأس الصفحة",
+    "en": "Header"
+   },
+   "minAppVersion": 1,
+   "canHide": false
+  },
+  {
+   "id": "home.banners",
+   "screen": "home",
+   "type": "section",
+   "label": {
+    "ar": "البانرات",
+    "en": "Banners"
+   },
+   "minAppVersion": 1,
+   "canHide": true,
+   "editor": "banners"
+  },
+  {
+   "id": "home.categories",
+   "screen": "home",
+   "type": "section",
+   "label": {
+    "ar": "التصنيفات",
+    "en": "Categories"
+   },
+   "minAppVersion": 1,
+   "canHide": true,
+   "editor": "categories"
+  },
+  {
+   "id": "home.courses",
+   "screen": "home",
+   "type": "section",
+   "label": {
+    "ar": "بطاقات الدورات",
+    "en": "Course cards"
+   },
+   "minAppVersion": 1,
+   "canHide": false,
+   "editor": "courses"
+  },
+  {
+   "id": "home.farouq",
+   "screen": "home",
+   "type": "section",
+   "label": {
+    "ar": "بطاقة فاروق",
+    "en": "Farouq card"
+   },
+   "minAppVersion": 1,
+   "canHide": true,
+   "editor": "farouq"
+  },
+  {
+   "id": "home.continue",
+   "screen": "home",
+   "type": "widget",
+   "label": {
+    "ar": "متابعة التعلم بالرأس",
+    "en": "Continue-learning pill"
+   },
+   "minAppVersion": 1,
+   "canHide": true
+  },
+  {
+   "id": "home.notifications_btn",
+   "screen": "home",
+   "type": "button",
+   "label": {
+    "ar": "زر الإشعارات",
+    "en": "Notifications button"
+   },
+   "minAppVersion": 1,
+   "canHide": true,
+   "action": "open_notifications"
+  },
+  {
+   "id": "account.support",
+   "screen": "account",
+   "type": "button",
+   "label": {
+    "ar": "الدعم الفني",
+    "en": "Support"
+   },
+   "minAppVersion": 1,
+   "canHide": false,
+   "action": "open_support"
+  },
+  {
+   "id": "account.about",
+   "screen": "account",
+   "type": "button",
+   "label": {
+    "ar": "عن المؤسسة",
+    "en": "About"
+   },
+   "minAppVersion": 1,
+   "canHide": true,
+   "action": "open_page",
+   "target": "about"
+  },
+  {
+   "id": "account.terms",
+   "screen": "account",
+   "type": "button",
+   "label": {
+    "ar": "الشروط",
+    "en": "Terms"
+   },
+   "minAppVersion": 1,
+   "canHide": false,
+   "action": "open_page",
+   "target": "terms"
+  },
+  {
+   "id": "account.privacy",
+   "screen": "account",
+   "type": "button",
+   "label": {
+    "ar": "الخصوصية",
+    "en": "Privacy"
+   },
+   "minAppVersion": 1,
+   "canHide": false,
+   "action": "open_page",
+   "target": "privacy"
+  },
+  {
+   "id": "course.reviews",
+   "screen": "course",
+   "type": "section",
+   "label": {
+    "ar": "المراجعات",
+    "en": "Reviews"
+   },
+   "minAppVersion": 1,
+   "canHide": true
+  },
+  {
+   "id": "course.features",
+   "screen": "course",
+   "type": "section",
+   "label": {
+    "ar": "المزايا",
+    "en": "Features"
+   },
+   "minAppVersion": 1,
+   "canHide": true
+  },
+  {
+   "id": "course.outcomes",
+   "screen": "course",
+   "type": "section",
+   "label": {
+    "ar": "المخرجات",
+    "en": "Outcomes"
+   },
+   "minAppVersion": 1,
+   "canHide": true
+  },
+  {
+   "id": "player.explain_btn",
+   "screen": "player",
+   "type": "button",
+   "label": {
+    "ar": "اشرح لي يا فاروق",
+    "en": "Explain button"
+   },
+   "minAppVersion": 1,
+   "canHide": true,
+   "action": "open_farouq"
+  },
+  {
+   "id": "player.save_btn",
+   "screen": "player",
+   "type": "button",
+   "label": {
+    "ar": "حفظ الدرس",
+    "en": "Save lesson"
+   },
+   "minAppVersion": 1,
+   "canHide": true
+  },
+  {
+   "id": "player.download_btn",
+   "screen": "player",
+   "type": "button",
+   "label": {
+    "ar": "تنزيل",
+    "en": "Download"
+   },
+   "minAppVersion": 1,
+   "canHide": true
+  },
+  {
+   "id": "player.farouq_fab",
+   "screen": "player",
+   "type": "widget",
+   "label": {
+    "ar": "زر فاروق العائم",
+    "en": "Farouq floating button"
+   },
+   "minAppVersion": 1,
+   "canHide": true
+  }
+ ],
+ "actions": [
+  "none",
+  "open_course",
+  "open_category",
+  "open_my_courses",
+  "open_certificates",
+  "open_account",
+  "open_support",
+  "open_farouq",
+  "open_notifications",
+  "open_page",
+  "open_login",
+  "continue_learning"
+ ],
+ "screens": [
+  {
+   "id": "splash",
+   "ar": "الافتتاحية",
+   "en": "Splash",
+   "editable": [
+    "texts",
+    "theme.splash timings",
+    "sound"
+   ],
+   "exceptions": []
+  },
+  {
+   "id": "auth",
+   "ar": "الدخول والتسجيل والاستعادة",
+   "en": "Sign-in, sign-up, recovery",
+   "editable": [
+    "texts",
+    "google toggle (integrations)"
+   ],
+   "exceptions": [
+    "field order is fixed by the spec"
+   ]
+  },
+  {
+   "id": "device",
+   "ar": "تغيير الجهاز",
+   "en": "Device change",
+   "editable": [
+    "texts"
+   ],
+   "exceptions": [
+    "binding rule is a server security rule, not a visual setting"
+   ]
+  },
+  {
+   "id": "home",
+   "ar": "الرئيسية",
+   "en": "Home",
+   "editable": [
+    "texts",
+    "sections order/visibility",
+    "banners",
+    "categories",
+    "cards",
+    "continue timing",
+    "theme"
+   ],
+   "exceptions": []
+  },
+  {
+   "id": "course",
+   "ar": "تفاصيل الدورة",
+   "en": "Course details",
+   "editable": [
+    "texts",
+    "sections visibility",
+    "→ course editor (price, content)"
+   ],
+   "exceptions": []
+  },
+  {
+   "id": "checkout",
+   "ar": "الدفع والسند",
+   "en": "Checkout & receipt",
+   "editable": [
+    "texts",
+    "→ payment methods",
+    "→ coupons",
+    "→ prices"
+   ],
+   "exceptions": [
+    "price is always computed by the server"
+   ]
+  },
+  {
+   "id": "learn",
+   "ar": "دوراتي والدروس",
+   "en": "My courses & lessons",
+   "editable": [
+    "texts",
+    "→ rules.completion",
+    "→ rules.subscription"
+   ],
+   "exceptions": [
+    "watch % is never shown to students (spec)"
+   ]
+  },
+  {
+   "id": "player",
+   "ar": "المشغل",
+   "en": "Player",
+   "editable": [
+    "texts",
+    "buttons visibility",
+    "→ lesson editor"
+   ],
+   "exceptions": [
+    "FLAG_SECURE + watermark cannot be disabled remotely"
+   ]
+  },
+  {
+   "id": "farouq",
+   "ar": "فاروق",
+   "en": "Farouq",
+   "editable": [
+    "texts",
+    "→ Farouq settings (photo, persona, limits)"
+   ],
+   "exceptions": [
+    "isolation & exam lock are server rules"
+   ]
+  },
+  {
+   "id": "exam",
+   "ar": "الاختبار والنتائج",
+   "en": "Exam & results",
+   "editable": [
+    "texts",
+    "→ rules.exam",
+    "→ question bank"
+   ],
+   "exceptions": [
+    "result timing can't be bypassed from the editor"
+   ]
+  },
+  {
+   "id": "certs",
+   "ar": "الشهادات",
+   "en": "Certificates",
+   "editable": [
+    "texts",
+    "→ certificate template editor"
+   ],
+   "exceptions": []
+  },
+  {
+   "id": "account",
+   "ar": "حسابي والإعدادات",
+   "en": "Account & settings",
+   "editable": [
+    "texts",
+    "buttons",
+    "→ policies"
+   ],
+   "exceptions": []
+  },
+  {
+   "id": "notifications",
+   "ar": "الإشعارات",
+   "en": "Notifications",
+   "editable": [
+    "texts",
+    "→ notification centre"
+   ],
+   "exceptions": []
+  },
+  {
+   "id": "support",
+   "ar": "الدعم الفني",
+   "en": "Support",
+   "editable": [
+    "texts",
+    "→ support inbox",
+    "contact info"
+   ],
+   "exceptions": []
+  },
+  {
+   "id": "common",
+   "ar": "عام وصيانة",
+   "en": "Common & maintenance",
+   "editable": [
+    "texts",
+    "maintenance",
+    "min version"
+   ],
+   "exceptions": []
+  }
+ ],
+ "rules": {
+  "subscription.defaultDays": {
+   "type": "int",
+   "default": 30,
+   "min": 1,
+   "max": 3650,
+   "ar": "مدة الاشتراك الافتراضية (يوم)",
+   "en": "Default subscription days"
+  },
+  "subscription.remindHours": {
+   "type": "intList",
+   "default": [
+    72,
+    24
+   ],
+   "min": 1,
+   "max": 720,
+   "ar": "تذكير قبل الانتهاء (ساعات)",
+   "en": "Reminders before expiry (hours)"
+  },
+  "completion.thresholdPct": {
+   "type": "int",
+   "default": 80,
+   "min": 50,
+   "max": 100,
+   "ar": "نسبة إكمال الفيديو لفتح الاختبار",
+   "en": "Video completion % for exam"
+  },
+  "exam.tfCount": {
+   "type": "int",
+   "default": 10,
+   "min": 0,
+   "max": 50,
+   "ar": "عدد أسئلة صح/خطأ",
+   "en": "True/false questions"
+  },
+  "exam.mcqCount": {
+   "type": "int",
+   "default": 15,
+   "min": 0,
+   "max": 50,
+   "ar": "عدد أسئلة الاختيار",
+   "en": "Multiple-choice questions"
+  },
+  "exam.passPct": {
+   "type": "int",
+   "default": 70,
+   "min": 1,
+   "max": 100,
+   "ar": "حد النجاح %",
+   "en": "Pass mark %"
+  },
+  "exam.attempts": {
+   "type": "int",
+   "default": 2,
+   "min": 1,
+   "max": 5,
+   "ar": "عدد المحاولات",
+   "en": "Attempts"
+  },
+  "exam.resultDelayHours": {
+   "type": "int",
+   "default": 24,
+   "min": 0,
+   "max": 168,
+   "ar": "تأخير إظهار النتيجة (ساعات)",
+   "en": "Result delay (hours)"
+  },
+  "farouq.dailyMessages": {
+   "type": "int",
+   "default": 60,
+   "min": 0,
+   "max": 1000,
+   "ar": "حد رسائل فاروق اليومي لكل طالب",
+   "en": "Farouq daily messages per student"
+  },
+  "farouq.maxChars": {
+   "type": "int",
+   "default": 2000,
+   "min": 100,
+   "max": 8000,
+   "ar": "أقصى طول للرسالة",
+   "en": "Max message length"
+  },
+  "farouq.monthlyBudgetUsd": {
+   "type": "int",
+   "default": 50,
+   "min": 0,
+   "max": 100000,
+   "ar": "ميزانية فاروق الشهرية ($)",
+   "en": "Farouq monthly budget ($)"
+  },
+  "beneficiaries.refreshMinutes": {
+   "type": "int",
+   "default": 60,
+   "min": 5,
+   "max": 1440,
+   "ar": "فاصل تحديث عدد المستفيدين (دقائق)",
+   "en": "Learner count refresh (minutes)"
+  }
+ },
+ "theme": {
+  "light.background": "#F1F2F6",
+  "light.primary": "#A00102",
+  "light.text": "#000000",
+  "light.card": "#FFFFFFB8",
+  "dark.background": "#000000",
+  "dark.primary": "#A00102",
+  "dark.text": "#F4F4F6",
+  "dark.card": "#16161ACC",
+  "success": "#1E8E4E",
+  "radius": 18,
+  "cardBorderOpacity": 0.08,
+  "shadowOpacity": 0.06,
+  "fontFamily": "Almarai",
+  "ambient.enabled": true,
+  "ambient.intensity": 1.0,
+  "ambient.speed": 1.0,
+  "motion.pageMs": 420,
+  "splash.firstMs": 2000,
+  "splash.welcomeMs": 1800,
+  "splash.laterMs": 2000,
+  "home.flameSwapFirstMs": 4000,
+  "home.flameSwapEveryMs": 7000
+ },
+ "fonts": [
+  "Almarai",
+  "IBMPlexSansArabic"
+ ]
+}

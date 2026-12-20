@@ -1,0 +1,83 @@
+name: Build apps
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: API base URL baked into the apps
+        default: https://148.230.115.21:19443
+      build_number:
+        description: Build number (versionCode)
+        default: '1'
+      ios:
+        description: Also compile iOS (unsigned check)
+        type: boolean
+        default: false
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [student, admin]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: 3.47.9, channel: stable, cache: true }
+      - name: Signing
+        working-directory: apps/${{ matrix.app }}/android
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          AL: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > app/upload-keystore.jks
+            printf 'storeFile=upload-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$PW" "$AL" "$PW" > key.properties
+          else
+            echo "::warning::No signing secrets — debug-signed build"
+          fi
+      - name: Build APK
+        working-directory: apps/${{ matrix.app }}
+        run: |
+          flutter pub get
+          flutter build apk --release \
+            --dart-define=SHUELA_API=${{ inputs.api_url || 'https://148.230.115.21:19443' }} \
+            --build-number=${{ inputs.build_number || github.run_number }}
+          mv build/app/outputs/flutter-apk/app-release.apk build/shuela-${{ matrix.app }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shuela-${{ matrix.app }}-apk
+          path: apps/${{ matrix.app }}/build/shuela-${{ matrix.app }}.apk
+          retention-days: 14
+
+  admin-web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: 3.47.9, channel: stable, cache: true }
+      - working-directory: apps/admin
+        run: |
+          flutter pub get
+          flutter build web --release --base-href /admin/ --dart-define=SHUELA_API=${{ inputs.api_url || 'https://148.230.115.21:19443' }}
+      - uses: actions/upload-artifact@v4
+        with: { name: shuela-admin-web, path: apps/admin/build/web, retention-days: 14 }
+
+  ios:
+    if: ${{ inputs.ios }}
+    runs-on: macos-latest
+    strategy:
+      matrix:
+        app: [student, admin]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: 3.47.9, channel: stable, cache: true }
+      - working-directory: apps/${{ matrix.app }}
+        run: flutter pub get && flutter build ios --release --no-codesign --dart-define=SHUELA_API=${{ inputs.api_url }}

@@ -1,0 +1,430 @@
+// Admin building blocks: page scaffold, KPI tiles, lightweight charts, generic loader, form sheets
+// built from field specs, image upload field, reason prompts and status chips.
+import 'dart:math' as math;
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shuela_ui/shuela_ui.dart';
+import '../core/state.dart';
+
+class AdminPage extends StatelessWidget {
+  const AdminPage({super.key, required this.title, required this.body, this.actions, this.fab, this.showBack = true});
+  final String title;
+  final Widget body;
+  final List<Widget>? actions;
+  final Widget? fab;
+  final bool showBack;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: ShuelaTopBar(title: title, actions: actions, showBack: showBack),
+        floatingActionButton: fab,
+        body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1100), child: body)),
+      );
+}
+
+/// Loads a future, shows skeleton / error / data, supports pull-to-refresh.
+class Loader<T> extends StatefulWidget {
+  const Loader({super.key, required this.load, required this.builder});
+  final Future<T> Function() load;
+  final Widget Function(BuildContext context, T data, Future<void> Function() reload) builder;
+  @override
+  State<Loader<T>> createState() => LoaderState<T>();
+}
+
+class LoaderState<T> extends State<Loader<T>> {
+  T? _data;
+  Object? _err;
+  bool _loading = true;
+  @override
+  void initState() { super.initState(); reload(); }
+  Future<void> reload() async {
+    setState(() { _loading = true; });
+    try {
+      final d = await widget.load();
+      if (mounted) setState(() { _data = d; _err = null; _loading = false; });
+    } catch (e) {
+      if (mounted) setState(() { _err = e; _loading = false; });
+    }
+  }
+  @override
+  Widget build(BuildContext context) {
+    if (_data == null && _loading) return ListView(padding: const EdgeInsets.all(20), children: [for (var i = 0; i < 5; i++) const Padding(padding: EdgeInsets.only(bottom: 12), child: Skeleton(height: 74, radius: 18))]);
+    if (_data == null) return StateView(kind: _err is ApiException && (_err as ApiException).isOffline ? StateKind.offline : StateKind.error, message: _err.toString(), actionLabel: context.L('إعادة المحاولة', 'Retry'), onAction: reload);
+    return RefreshIndicator(onRefresh: reload, child: widget.builder(context, _data as T, reload));
+  }
+}
+
+class Kpi extends StatelessWidget {
+  const Kpi({super.key, required this.label, required this.value, required this.icon, this.money, this.onTap, this.color});
+  final String label;
+  final num value;
+  final IconData icon;
+  final String? money;
+  final VoidCallback? onTap;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? context.cs.primary;
+    final hidden = money != null && AdminState.I.hideMoney;
+    return GlassCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          Container(width: 38, height: 38, decoration: BoxDecoration(color: c.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: c, size: 21)),
+          const Spacer(),
+          if (onTap != null) Icon(Icons.chevron_right_rounded, color: context.pal.muted, size: 20),
+        ]),
+        const SizedBox(height: 12),
+        hidden
+            ? const Text('•••••', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800))
+            : money != null
+                ? Text(money!, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800))
+                : CountUp(value: value, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 2),
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.pal.muted, fontWeight: FontWeight.w600, fontSize: 13)),
+      ]),
+    );
+  }
+}
+
+/// Smooth area line chart drawn once with an entry animation.
+class LineChartView extends StatelessWidget {
+  const LineChartView({super.key, required this.points, this.height = 160, this.color, this.labels});
+  final List<double> points;
+  final double height;
+  final Color? color;
+  final List<String>? labels;
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? context.cs.primary;
+    return SizedBox(
+      height: height,
+      child: points.length < 2
+          ? Center(child: Text(context.L('لا توجد بيانات كافية بعد', 'Not enough data yet'), style: TextStyle(color: context.pal.muted)))
+          : TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1), duration: const Duration(milliseconds: 1100), curve: Curves.easeOutCubic,
+              builder: (_, t, _) => CustomPaint(size: Size.infinite, painter: _LinePainter(points, c, t, context.cs.onSurface.withValues(alpha: 0.08))),
+            ),
+    );
+  }
+}
+
+class _LinePainter extends CustomPainter {
+  _LinePainter(this.p, this.c, this.t, this.grid);
+  final List<double> p;
+  final Color c, grid;
+  final double t;
+  @override
+  void paint(Canvas canvas, Size s) {
+    final maxV = p.reduce(math.max), minV = math.min(0.0, p.reduce(math.min));
+    final span = (maxV - minV) == 0 ? 1 : (maxV - minV);
+    for (var i = 0; i <= 3; i++) { final y = s.height * i / 3; canvas.drawLine(Offset(0, y), Offset(s.width, y), Paint()..color = grid); }
+    Offset pt(int i) => Offset(s.width * i / (p.length - 1), s.height - (p[i] - minV) / span * s.height * 0.9 * t - 4);
+    final path = Path()..moveTo(pt(0).dx, pt(0).dy);
+    for (var i = 1; i < p.length; i++) {
+      final a = pt(i - 1), b = pt(i);
+      final mx = (a.dx + b.dx) / 2;
+      path.cubicTo(mx, a.dy, mx, b.dy, b.dx, b.dy);
+    }
+    final fill = Path.from(path)..lineTo(s.width, s.height)..lineTo(0, s.height)..close();
+    canvas.drawPath(fill, Paint()..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [c.withValues(alpha: 0.28), c.withValues(alpha: 0)]).createShader(Offset.zero & s));
+    canvas.drawPath(path, Paint()..color = c..style = PaintingStyle.stroke..strokeWidth = 2.6..strokeCap = StrokeCap.round);
+    final last = pt(p.length - 1);
+    canvas.drawCircle(last, 5, Paint()..color = c);
+    canvas.drawCircle(last, 9, Paint()..color = c.withValues(alpha: 0.2));
+  }
+  @override
+  bool shouldRepaint(_LinePainter o) => o.t != t || o.p != p;
+}
+
+class BarChartView extends StatelessWidget {
+  const BarChartView({super.key, required this.values, required this.labels, this.height = 170});
+  final List<double> values;
+  final List<String> labels;
+  final double height;
+  @override
+  Widget build(BuildContext context) {
+    if (values.isEmpty) return SizedBox(height: height, child: Center(child: Text(context.L('لا توجد بيانات بعد', 'No data yet'), style: TextStyle(color: context.pal.muted))));
+    final maxV = values.reduce(math.max);
+    return SizedBox(
+      height: height,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        for (var i = 0; i < values.length; i++)
+          Expanded(child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: maxV == 0 ? 0 : values[i] / maxV), duration: Duration(milliseconds: 700 + 60 * i), curve: Curves.easeOutCubic,
+                builder: (_, v, _) => Container(height: math.max(3, (height - 34) * v), decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), gradient: LinearGradient(begin: Alignment.bottomCenter, end: Alignment.topCenter, colors: [context.cs.primary, context.cs.primary.withValues(alpha: 0.55)]))),
+              ),
+              const SizedBox(height: 6),
+              Text(labels[i], maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: context.pal.muted)),
+            ]),
+          )),
+      ]),
+    );
+  }
+}
+
+class StatusChip extends StatelessWidget {
+  const StatusChip(this.status, {super.key});
+  final String status;
+  static (String, String, Color) info(String s) => switch (s) {
+        'pending_review' => ('بانتظار المراجعة', 'Pending review', const Color(0xFFB7791F)),
+        'awaiting_receipt' => ('بانتظار السند', 'Awaiting receipt', const Color(0xFF6B6B75)),
+        'reupload_requested' => ('إعادة رفع', 'Re-upload', const Color(0xFF8A5A00)),
+        'approved' || 'active' || 'valid' || 'published' || 'open' => (s == 'published' ? 'منشورة' : s == 'open' ? 'مفتوحة' : s == 'valid' ? 'صالحة' : s == 'active' ? 'نشط' : 'مقبول', s, kSuccess),
+        'rejected' || 'revoked' || 'banned' => (s == 'revoked' ? 'ملغاة' : s == 'banned' ? 'محظور' : 'مرفوض', s, const Color(0xFF8A1C1C)),
+        'cancelled' || 'expired' || 'closed' => (s == 'closed' ? 'مغلقة' : s == 'expired' ? 'منتهي' : 'ملغى', s == 'closed' ? 'Closed' : s == 'expired' ? 'Expired' : 'Cancelled', const Color(0xFF6B6B75)),
+        'draft' => ('مسودة', 'Draft', const Color(0xFF6B6B75)),
+        'scheduled' => ('مجدولة', 'Scheduled', const Color(0xFF2B6CB0)),
+        'hidden' => ('مخفية', 'Hidden', const Color(0xFF6B6B75)),
+        'suspended' => ('موقوف مؤقتًا', 'Suspended', const Color(0xFFB7791F)),
+        'pending' => ('بانتظار القرار', 'Pending', const Color(0xFFB7791F)),
+        'sent' => ('أُرسل', 'Sent', kSuccess),
+        'failed' => ('فشل', 'Failed', const Color(0xFF8A1C1C)),
+        'archived' => ('مؤرشفة', 'Archived', const Color(0xFF6B6B75)),
+        'superseded' => ('استُبدلت', 'Superseded', const Color(0xFF6B6B75)),
+        _ => (s, s, const Color(0xFF6B6B75)),
+      };
+  @override
+  Widget build(BuildContext context) {
+    final (ar, en, c) = info(status);
+    return Tag(context.L(ar, en), color: c);
+  }
+}
+
+enum FieldKind { text, multiline, number, money, toggle, select, image, date, password, list }
+
+class FieldSpec {
+  const FieldSpec(this.key, this.label, {this.kind = FieldKind.text, this.options = const {}, this.required = false, this.hint, this.uploadKind = 'cover', this.ltr = false});
+  final String key;
+  final String label;
+  final FieldKind kind;
+  final Map<String, String> options; // select: value → label
+  final bool required;
+  final String? hint;
+  final String uploadKind;
+  final bool ltr;
+}
+
+/// Generic form sheet. `initial` values are edited in place; `onSave` receives the result map.
+Future<bool> showFormSheet(BuildContext context, {required String title, required List<FieldSpec> fields, Map<String, dynamic>? initial, required Future<void> Function(Map<String, dynamic> v) onSave, String? saveLabel}) async {
+  final v = <String, dynamic>{...?initial};
+  final ok = await showGlassSheet<bool>(context, builder: (_) => _FormSheet(title: title, fields: fields, values: v, onSave: onSave, saveLabel: saveLabel));
+  return ok == true;
+}
+
+class _FormSheet extends StatefulWidget {
+  const _FormSheet({required this.title, required this.fields, required this.values, required this.onSave, this.saveLabel});
+  final String title;
+  final List<FieldSpec> fields;
+  final Map<String, dynamic> values;
+  final Future<void> Function(Map<String, dynamic>) onSave;
+  final String? saveLabel;
+  @override
+  State<_FormSheet> createState() => _FormSheetState();
+}
+
+class _FormSheetState extends State<_FormSheet> {
+  final _ctl = <String, TextEditingController>{};
+  bool _busy = false;
+
+  TextEditingController _c(FieldSpec f) => _ctl[f.key] ??= TextEditingController(text: switch (f.kind) {
+        FieldKind.money => widget.values[f.key] == null ? '' : ((widget.values[f.key] as num) / 100).toStringAsFixed(((widget.values[f.key] as num) % 100) == 0 ? 0 : 2),
+        FieldKind.list => ((widget.values[f.key] as List?) ?? const []).join('\n'),
+        _ => widget.values[f.key]?.toString() ?? '',
+      });
+
+  Future<void> _save() async {
+    final out = <String, dynamic>{...widget.values};
+    for (final f in widget.fields) {
+      final t = _ctl[f.key]?.text.trim();
+      switch (f.kind) {
+        case FieldKind.text || FieldKind.multiline || FieldKind.password:
+          if (t != null) out[f.key] = t;
+        case FieldKind.number:
+          if (t != null) out[f.key] = t.isEmpty ? null : int.tryParse(t);
+        case FieldKind.money:
+          if (t != null) out[f.key] = t.isEmpty ? null : ((double.tryParse(t) ?? 0) * 100).round();
+        case FieldKind.list:
+          if (t != null) out[f.key] = t.split('\n').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+        default:
+          break;
+      }
+      if (f.required && (out[f.key] == null || out[f.key] == '')) { showToast(context, '${context.L('الحقل مطلوب', 'Required')}: ${f.label}'); return; }
+    }
+    setState(() => _busy = true);
+    try {
+      await widget.onSave(out);
+      if (mounted) { Sounds.play(Tone.success, volume: 0.35); Navigator.pop(context, true); }
+    } catch (e) {
+      if (mounted) { setState(() => _busy = false); showErr(context, e); }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.88),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(22, 14, 22, 22),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(widget.title, style: context.tt.titleLarge, textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          for (final f in widget.fields) Padding(padding: const EdgeInsets.only(bottom: 12), child: _field(f)),
+          const SizedBox(height: 6),
+          PrimaryButton(label: widget.saveLabel ?? context.L('حفظ', 'Save'), loading: _busy, onPressed: _save),
+        ]),
+      ),
+    );
+  }
+
+  Widget _field(FieldSpec f) {
+    switch (f.kind) {
+      case FieldKind.toggle:
+        return SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(f.label, style: context.tt.titleSmall), value: widget.values[f.key] == true || widget.values[f.key] == 1, onChanged: (x) => setState(() => widget.values[f.key] = x));
+      case FieldKind.select:
+        return DropdownButtonFormField<String>(
+          initialValue: f.options.containsKey(widget.values[f.key]) ? widget.values[f.key] as String : null,
+          decoration: InputDecoration(labelText: f.label),
+          borderRadius: BorderRadius.circular(16),
+          items: [for (final e in f.options.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+          onChanged: (x) => setState(() => widget.values[f.key] = x),
+        );
+      case FieldKind.image:
+        return ImageField(label: f.label, fileId: widget.values[f.key] as String?, kind: f.uploadKind, onChanged: (id) => setState(() => widget.values[f.key] = id));
+      case FieldKind.date:
+        final ms = widget.values[f.key] as int?;
+        return SoftButton(
+          label: ms == null ? f.label : '${f.label}: ${date(ms, ar: true, time: true)}',
+          leading: const Icon(Icons.event_rounded),
+          onPressed: () async {
+            final d = await showDatePicker(context: context, firstDate: DateTime.now().subtract(const Duration(days: 365)), lastDate: DateTime.now().add(const Duration(days: 365 * 3)), initialDate: ms == null ? DateTime.now() : DateTime.fromMillisecondsSinceEpoch(ms));
+            if (d == null || !mounted) return;
+            final t = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 9, minute: 0));
+            final dt = DateTime(d.year, d.month, d.day, t?.hour ?? 9, t?.minute ?? 0);
+            setState(() => widget.values[f.key] = dt.millisecondsSinceEpoch);
+          },
+        );
+      default:
+        return TextField(
+          controller: _c(f),
+          obscureText: f.kind == FieldKind.password,
+          maxLines: f.kind == FieldKind.multiline || f.kind == FieldKind.list ? 5 : 1,
+          minLines: f.kind == FieldKind.multiline || f.kind == FieldKind.list ? 2 : 1,
+          textDirection: f.ltr ? TextDirection.ltr : null,
+          keyboardType: f.kind == FieldKind.number ? TextInputType.number : f.kind == FieldKind.money ? const TextInputType.numberWithOptions(decimal: true) : null,
+          inputFormatters: f.kind == FieldKind.number ? [FilteringTextInputFormatter.digitsOnly] : f.kind == FieldKind.money ? [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))] : null,
+          decoration: InputDecoration(labelText: f.label + (f.required ? ' *' : ''), hintText: f.hint),
+        );
+    }
+  }
+}
+
+/// Picks an image, uploads it to /admin/uploads/:kind and returns the stored file id.
+class ImageField extends StatefulWidget {
+  const ImageField({super.key, required this.label, required this.fileId, required this.kind, required this.onChanged});
+  final String label;
+  final String? fileId;
+  final String kind;
+  final ValueChanged<String?> onChanged;
+  @override
+  State<ImageField> createState() => _ImageFieldState();
+}
+
+class _ImageFieldState extends State<ImageField> {
+  bool _busy = false;
+  Future<void> _pick() async {
+    final f = await FilePicker.pickFile(type: FileType.image);
+    if (f == null) return;
+    setState(() => _busy = true);
+    try {
+      final r = await AdminState.I.api.upload('/api/v1/admin/uploads/${widget.kind}', await f.readAsBytes(), f.name);
+      widget.onChanged(r['fileId'] as String);
+    } catch (e) {
+      if (mounted) showErr(context, e);
+    } finally { if (mounted) setState(() => _busy = false); }
+  }
+  @override
+  Widget build(BuildContext context) {
+    return Row(children: [
+      ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          width: 92, height: 64, color: context.pal.field,
+          child: widget.fileId == null ? Icon(Icons.image_outlined, color: context.pal.muted) : Image.network(AdminState.I.media(widget.fileId), fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined)),
+        ),
+      ),
+      const SizedBox(width: 12),
+      Expanded(child: Text(widget.label, style: context.tt.titleSmall)),
+      if (widget.fileId != null) IconButton(onPressed: () => widget.onChanged(null), icon: const Icon(Icons.close_rounded)),
+      SizedBox(width: 110, child: SoftButton(label: _busy ? '…' : context.L('اختيار', 'Choose'), height: 44, onPressed: _busy ? null : _pick)),
+    ]);
+  }
+}
+
+/// Asks for a (required or optional) reason text.
+Future<String?> askText(BuildContext context, {required String title, String? hint, bool required = true, String? initial, String? confirm}) async {
+  final c = TextEditingController(text: initial);
+  return showGlassSheet<String>(context, builder: (ctx) => Padding(
+    padding: const EdgeInsets.fromLTRB(22, 14, 22, 22),
+    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(title, style: ctx.tt.titleLarge, textAlign: TextAlign.center),
+      const SizedBox(height: 14),
+      ShuelaField(controller: c, hint: hint ?? '', maxLines: 4),
+      const SizedBox(height: 14),
+      PrimaryButton(label: confirm ?? ctx.L('تأكيد', 'Confirm'), onPressed: () {
+        if (required && c.text.trim().isEmpty) { showToast(ctx, ctx.L('اكتب السبب', 'Enter a reason')); return; }
+        Navigator.pop(ctx, c.text.trim());
+      }),
+    ]),
+  ));
+}
+
+/// Shows an image fetched with the admin session (receipts, support images).
+class PrivateImage extends StatelessWidget {
+  const PrivateImage({super.key, required this.fileId, this.height = 260});
+  final String fileId;
+  final double height;
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+        future: AdminState.I.privateBytes(fileId),
+        builder: (context, snap) {
+          if (snap.hasError) return SizedBox(height: 80, child: Center(child: Text(context.L('تعذّر تحميل الصورة', 'Could not load image'))));
+          if (!snap.hasData) return SizedBox(height: height, child: const Center(child: CircularProgressIndicator()));
+          return GestureDetector(
+            onTap: () => showDialog(context: context, builder: (_) => Dialog.fullscreen(backgroundColor: Colors.black, child: Stack(children: [InteractiveViewer(maxScale: 6, child: Center(child: Image.memory(snap.data!))), SafeArea(child: IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded, color: Colors.white)))]))),
+            child: ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.memory(snap.data!, height: height, width: double.infinity, fit: BoxFit.contain)),
+          );
+        },
+      );
+}
+
+class Row2 extends StatelessWidget {
+  const Row2(this.k, this.v, {super.key, this.ltr = false});
+  final String k, v;
+  final bool ltr;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: 120, child: Text(k, style: TextStyle(color: context.pal.muted))),
+          Expanded(child: SelectableText(v, textDirection: ltr ? TextDirection.ltr : null, style: const TextStyle(fontWeight: FontWeight.w700))),
+        ]),
+      );
+}
+
+/// Responsive grid for KPI tiles.
+class TileGrid extends StatelessWidget {
+  const TileGrid({super.key, required this.children, this.minWidth = 170});
+  final List<Widget> children;
+  final double minWidth;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final n = math.max(2, (c.maxWidth / minWidth).floor());
+        final w = (c.maxWidth - (n - 1) * 12) / n;
+        return Wrap(spacing: 12, runSpacing: 12, children: [for (final ch in children) SizedBox(width: w, child: ch)]);
+      });
+}

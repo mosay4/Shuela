@@ -1,0 +1,103 @@
+// In-app notifications (always delivered — independent of phone push, spec §08) + admin feed.
+// Push delivery (FCM) plugs in here once the owner provides a Firebase project.
+import type { Deps, Ctx } from '../context.ts';
+import { newId } from '../lib/crypto.ts';
+import { bad, notFound } from '../lib/http.ts';
+import * as v from '../lib/validate.ts';
+import { auditStmt } from './audit.ts';
+
+export async function notifyUser(deps: Deps, userId: string, kind: string, title: string, body: string, link: string | null, dedupeKey?: string, imageFile?: string | null, broadcastId?: string) {
+  await deps.db.run(
+    'INSERT INTO notifications(id,user_id,kind,title,body,link,image_file,broadcast_id,dedupe_key,created_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(dedupe_key) DO NOTHING',
+    [newId(), userId, kind, title, body, link, imageFile ?? null, broadcastId ?? null, dedupeKey ?? null, deps.clock.now()]);
+}
+
+export async function notifyAdmins(deps: Deps, kind: string, title: string, body: string, link: string | null) {
+  await deps.db.run('INSERT INTO admin_notifications(id,kind,title,body,link,created_at) VALUES (?,?,?,?,?,?)', [newId(), kind, title, body, link, deps.clock.now()]);
+}
+
+export async function listForUser(c: Ctx) {
+  const before = Number(c.url.searchParams.get('before') ?? '0') || Number.MAX_SAFE_INTEGER;
+  const items = await c.deps.db.all(
+    'SELECT id, kind, title, body, link, image_file AS imageFile, created_at AS createdAt, read_at AS readAt FROM notifications WHERE user_id = ? AND created_at < ? ORDER BY created_at DESC LIMIT 40',
+    [c.user!.id, before]);
+  const unread = await c.deps.db.get<{ n: number }>('SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND read_at IS NULL', [c.user!.id]);
+  return { items, unread: unread?.n ?? 0 };
+}
+
+export async function markRead(c: Ctx, ids: string[] | 'all') {
+  const now = c.deps.clock.now();
+  if (ids === 'all') await c.deps.db.run('UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL', [now, c.user!.id]);
+  else for (const id of ids.slice(0, 100)) await c.deps.db.run('UPDATE notifications SET read_at = ? WHERE id = ? AND user_id = ? AND read_at IS NULL', [now, id, c.user!.id]);
+  return { ok: true };
+}
+
+// ── Broadcasts (admin) ──
+export type Audience = { type: 'all' } | { type: 'course'; courseId: string; status?: 'active' | 'expired' | 'any' } | { type: 'users'; userIds: string[] } | { type: 'status'; status: 'active_any' | 'expired_any' | 'never_subscribed' };
+
+export function audienceSql(a: Audience, now: number): { sql: string; params: any[] } {
+  switch (a.type) {
+    case 'all': return { sql: "SELECT id FROM users WHERE status = 'active'", params: [] };
+    case 'course': {
+      const st = a.status ?? 'any';
+      const cond = st === 'active' ? 'AND s.ends_at > ? AND s.suspended_at IS NULL' : st === 'expired' ? 'AND s.ends_at <= ?' : 'AND ? IS NOT NULL';
+      return { sql: `SELECT DISTINCT s.user_id AS id FROM subscriptions s WHERE s.course_id = ? ${cond}`, params: [a.courseId, now] };
+    }
+    case 'users': return { sql: `SELECT id FROM users WHERE id IN (${a.userIds.map(() => '?').join(',') || "''"})`, params: a.userIds };
+    case 'status':
+      if (a.status === 'active_any') return { sql: 'SELECT DISTINCT user_id AS id FROM subscriptions WHERE ends_at > ? AND suspended_at IS NULL', params: [now] };
+      if (a.status === 'expired_any') return { sql: 'SELECT DISTINCT user_id AS id FROM subscriptions s WHERE ends_at <= ? AND NOT EXISTS (SELECT 1 FROM subscriptions x WHERE x.user_id = s.user_id AND x.ends_at > ?)', params: [now, now] };
+      return { sql: "SELECT id FROM users u WHERE status = 'active' AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = u.id)", params: [] };
+  }
+}
+
+export function parseAudience(x: any): Audience {
+  const type = v.oneOf(x?.type, 'audience.type', ['all', 'course', 'users', 'status'] as const);
+  if (type === 'course') return { type, courseId: v.str(x.courseId, 'courseId'), status: v.oneOf(x.status, 'status', ['active', 'expired', 'any'] as const, 'any') };
+  if (type === 'users') {
+    if (!Array.isArray(x.userIds) || !x.userIds.length || x.userIds.length > 5000) throw bad('audience_invalid', 'حدد الطلاب');
+    return { type, userIds: x.userIds.map(String) };
+  }
+  if (type === 'status') return { type, status: v.oneOf(x.status, 'status', ['active_any', 'expired_any', 'never_subscribed'] as const) };
+  return { type: 'all' };
+}
+
+export async function previewAudience(c: Ctx, a: Audience) {
+  const q = audienceSql(a, c.deps.clock.now());
+  const r = await c.deps.db.get<{ n: number }>(`SELECT COUNT(*) n FROM (${q.sql})`, q.params);
+  return { count: r?.n ?? 0 };
+}
+
+export async function createBroadcast(c: Ctx, body: any) {
+  const title = v.str(body.title, 'title', { max: 120 });
+  const text = v.str(body.body, 'body', { max: 1000 });
+  const link = v.optStr(body.link, 'link', 200);
+  const audience = parseAudience(body.audience);
+  const scheduledAt = body.scheduledAt ? v.int(body.scheduledAt, 'scheduledAt') : null;
+  const now = c.deps.clock.now();
+  const id = newId();
+  await c.deps.db.batch([
+    { sql: 'INSERT INTO broadcasts(id,title,body,link,image_file,audience,scheduled_at,status,created_by,created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      params: [id, title, text, link, v.optStr(body.imageFile, 'imageFile', 64), JSON.stringify(audience), scheduledAt, 'scheduled', c.admin!.id, now] },
+    { sql: "INSERT INTO jobs(id,kind,dedupe_key,run_at,payload,created_at) VALUES (?,?,?,?,?,?)", params: [newId(), 'broadcast', `broadcast:${id}`, scheduledAt ?? now, JSON.stringify({ id }), now] },
+    auditStmt(c, 'broadcast.create', 'broadcast', id, { audience, scheduledAt }),
+  ]);
+  return { id };
+}
+
+export async function cancelBroadcast(c: Ctx, id: string) {
+  const r = await c.deps.db.run("UPDATE broadcasts SET status = 'cancelled' WHERE id = ? AND status = 'scheduled'", [id]);
+  if (!r.changes) throw notFound('not_cancellable', 'لا يمكن إلغاء هذا الإشعار');
+  await c.deps.db.run("UPDATE jobs SET status = 'done', last_error = 'cancelled' WHERE dedupe_key = ? AND status = 'pending'", [`broadcast:${id}`]);
+  return { ok: true };
+}
+
+/** Job handler: sends once (dedupe key per user+broadcast makes re-runs harmless). */
+export async function runBroadcast(deps: Deps, id: string) {
+  const b = await deps.db.get<any>('SELECT * FROM broadcasts WHERE id = ?', [id]);
+  if (!b || b.status !== 'scheduled') return;
+  const q = audienceSql(JSON.parse(b.audience), deps.clock.now());
+  const users = await deps.db.all<{ id: string }>(q.sql, q.params);
+  for (const u of users) await notifyUser(deps, u.id, 'broadcast', b.title, b.body, b.link, `b:${id}:${u.id}`, b.image_file, id);
+  await deps.db.run("UPDATE broadcasts SET status = 'sent', sent_count = ?, sent_at = ? WHERE id = ? AND status = 'scheduled'", [users.length, deps.clock.now(), id]);
+}

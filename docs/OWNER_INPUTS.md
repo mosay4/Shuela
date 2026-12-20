@@ -1,0 +1,12 @@
+# Waiting on the owner (nothing here is faked in the meantime)
+
+| Item | Effect until provided | Where to set it |
+|---|---|---|
+| Domain + TLS certificate (e.g. `api.shuela…`) | The apps use the server IP with a pinned private CA. On iOS, video won't play until a real certificate is in place. | Server env `SHUELA_PUBLIC_URL` / `SHUELA_TLS_*`, then rebuild the apps with `--dart-define=SHUELA_API=…` |
+| Mail provider (HTTP API) | Email verification is turned off automatically, and verification and reset codes stay in the outbox | Admin → More → Mail & Google |
+| Google sign-in client IDs | The Google button is hidden | Admin → More → Mail & Google |
+| Farouq AI key (Anthropic or OpenAI-compatible) | Farouq shows as unavailable | Admin → More → Farouq |
+| Bank and wallet accounts | No payment methods, so purchases can't start | Admin → More → Payment methods |
+| Push notifications (FCM / APNs) | Notifications appear inside the app only | Settings key `push` (later) |
+| Apple developer account | iOS builds are compiled in CI but not distributed | GitHub Secrets |
+| Final legal texts (terms and privacy) | Default texts are shown | Control centre → Pages |
