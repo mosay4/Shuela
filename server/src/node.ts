@@ -82,7 +82,9 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? '/', `https://${host}`);
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return serveStatic(url.pathname, res);
     if (url.pathname === '/') { res.writeHead(302, { location: '/admin/' }).end(); return; }
-    const hasBody = !['GET', 'HEAD', 'OPTIONS'].includes(req.method ?? 'GET');
+    // A bodyless POST (no content-length, no chunked encoding) must not get a body stream: reading it hung the request.
+    const declaresBody = Number(req.headers['content-length'] ?? 0) > 0 || req.headers['transfer-encoding'] !== undefined;
+    const hasBody = declaresBody && !['GET', 'HEAD', 'OPTIONS'].includes(req.method ?? 'GET');
     const request = new Request(url, {
       method: req.method, headers: req.headers as any,
       body: hasBody ? (Readable.toWeb(req) as any) : undefined, duplex: hasBody ? 'half' : undefined,
