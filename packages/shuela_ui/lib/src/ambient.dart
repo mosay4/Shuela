@@ -8,6 +8,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
+import 'fx.dart' show ThemeSweep;
 
 class AmbientController extends ChangeNotifier {
   double _boost = 0; // 0..1 extra intensity after interactions
@@ -54,13 +55,17 @@ class AnimatedAmbientBackground extends StatefulWidget {
   State<AnimatedAmbientBackground> createState() => _AmbientState();
 }
 
-class _AmbientState extends State<AnimatedAmbientBackground> with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+class _AmbientState extends State<AnimatedAmbientBackground> with TickerProviderStateMixin, WidgetsBindingObserver {
   late final AmbientController _ctl = widget.controller ?? AmbientController();
   late final Ticker _ticker = createTicker(_onTick);
   final ValueNotifier<double> _time = ValueNotifier(0);
   Duration _last = Duration.zero;
   double _acc = 0;
   late final List<_Blob> _blobs = _seed();
+  // Theme sweep: the new background grows from the toggle while the old one withdraws.
+  late final AnimationController _sweep = AnimationController(vsync: this, duration: const Duration(milliseconds: 900), value: 1);
+  late Color _fromBase = widget.base;
+  Offset? _origin;
 
   List<_Blob> _seed() {
     final rnd = math.Random(7);
@@ -87,6 +92,12 @@ class _AmbientState extends State<AnimatedAmbientBackground> with SingleTickerPr
   @override
   void didUpdateWidget(AnimatedAmbientBackground old) {
     super.didUpdateWidget(old);
+    if (old.base != widget.base) {
+      _fromBase = _sweep.value < 1 ? Color.lerp(_fromBase, old.base, Curves.easeInOut.transform(_sweep.value))! : old.base;
+      _origin = ThemeSweep.origin;
+      ThemeSweep.origin = null;
+      if (widget.reduceMotion) { _sweep.value = 1; } else { _sweep.forward(from: 0); }
+    }
     if (_animate && !_ticker.isActive) { _last = Duration.zero; _ticker.start(); }
     if (!_animate && _ticker.isActive) _ticker.stop();
   }
@@ -112,6 +123,7 @@ class _AmbientState extends State<AnimatedAmbientBackground> with SingleTickerPr
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _ticker.dispose();
+    _sweep.dispose();
     _time.dispose();
     if (widget.controller == null) _ctl.dispose();
     super.dispose();
@@ -127,7 +139,7 @@ class _AmbientState extends State<AnimatedAmbientBackground> with SingleTickerPr
           IgnorePointer(
             child: RepaintBoundary(
               child: CustomPaint(
-                painter: _AmbientPainter(_time, _blobs, widget.color, widget.base, widget.enabled ? widget.intensity : 0, _ctl),
+                painter: _AmbientPainter(_time, _blobs, widget.color, widget.base, widget.enabled ? widget.intensity : 0, _ctl, _sweep, _fromBase, _origin),
                 isComplex: true,
                 willChange: _animate,
               ),
@@ -141,16 +153,28 @@ class _AmbientState extends State<AnimatedAmbientBackground> with SingleTickerPr
 }
 
 class _AmbientPainter extends CustomPainter {
-  _AmbientPainter(this.time, this.blobs, this.color, this.base, this.intensity, this.ctl) : super(repaint: Listenable.merge([time, ctl]));
+  _AmbientPainter(this.time, this.blobs, this.color, this.base, this.intensity, this.ctl, this.sweep, this.fromBase, this.origin) : super(repaint: Listenable.merge([time, ctl, sweep]));
   final ValueNotifier<double> time;
   final List<_Blob> blobs;
-  final Color color, base;
+  final Color color, base, fromBase;
   final double intensity;
   final AmbientController ctl;
+  final Animation<double> sweep;
+  final Offset? origin;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = base);
+    final sw = sweep.value;
+    if (sw >= 1) {
+      canvas.drawRect(Offset.zero & size, Paint()..color = base);
+    } else {
+      // Old colour underneath; the new one spreads from the toggle in a soft-edged circle.
+      canvas.drawRect(Offset.zero & size, Paint()..color = fromBase);
+      final o = origin ?? Offset(size.width / 2, 0);
+      final far = [Offset.zero, Offset(size.width, 0), Offset(0, size.height), Offset(size.width, size.height)].map((p) => (p - o).distance).reduce(math.max);
+      final r = math.max(1.0, far * 1.25 * Curves.easeInOutCubic.transform(sw));
+      canvas.drawCircle(o, r, Paint()..shader = RadialGradient(colors: [base, base, base.withValues(alpha: 0)], stops: const [0, 0.8, 1]).createShader(Rect.fromCircle(center: o, radius: r)));
+    }
     if (intensity <= 0) return;
     final t = time.value;
     final boost = ctl.boost;
@@ -172,5 +196,5 @@ class _AmbientPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_AmbientPainter old) => old.color != color || old.base != base || old.intensity != intensity;
+  bool shouldRepaint(_AmbientPainter old) => old.color != color || old.base != base || old.intensity != intensity || old.fromBase != fromBase;
 }

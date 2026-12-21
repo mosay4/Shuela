@@ -16,8 +16,7 @@ class AppState extends ChangeNotifier {
   late SharedPreferences prefs;
   String? token;
   String lang = 'ar';
-  ThemeMode themeMode = ThemeMode.system;
-  bool reduceMotionPref = false;
+  ThemeMode themeMode = ThemeMode.light; // day or night only (owner, 21-12)
   bool firstRun = true;
   bool guest = false;
 
@@ -59,8 +58,9 @@ class AppState extends ChangeNotifier {
   Future<void> init() async {
     prefs = await SharedPreferences.getInstance();
     lang = prefs.getString('lang') ?? 'ar';
-    themeMode = ThemeMode.values[(prefs.getInt('theme') ?? 0).clamp(0, 2)];
-    reduceMotionPref = prefs.getBool('reduceMotion') ?? false;
+    final storedTheme = prefs.getInt('theme');
+    themeMode = storedTheme == ThemeMode.dark.index ? ThemeMode.dark : storedTheme == ThemeMode.light.index ? ThemeMode.light
+        : (WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light);
     Sounds.enabled = prefs.getBool('sounds') ?? true;
     firstRun = !(prefs.getBool('seenSplash') ?? false);
     token = await Native.readToken();
@@ -135,8 +135,9 @@ class AppState extends ChangeNotifier {
     if (sync && token != null) { try { await api.patch('/api/v1/me', {'lang': l}); } catch (_) {} }
   }
 
-  Future<void> setTheme(ThemeMode m) async { themeMode = m; await prefs.setInt('theme', m.index); ambient.pulse(); notifyListeners(); }
-  Future<void> setReduceMotion(bool v) async { reduceMotionPref = v; await prefs.setBool('reduceMotion', v); notifyListeners(); }
+  bool get isDark => themeMode == ThemeMode.dark;
+  Future<void> setTheme(ThemeMode m) async { themeMode = m; await prefs.setInt('theme', m.index); notifyListeners(); }
+  Future<void> setDark(bool v) => setTheme(v ? ThemeMode.dark : ThemeMode.light);
   Future<void> setSounds(bool v) async { Sounds.enabled = v; await prefs.setBool('sounds', v); notifyListeners(); }
 
   Future<Map<String, dynamic>> deviceBody() async {

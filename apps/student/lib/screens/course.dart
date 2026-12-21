@@ -40,7 +40,7 @@ class _CourseScreenState extends State<CourseScreen> {
     final summary = app.course(widget.courseId);
     final d = _d ?? summary;
     if (d == null) {
-      return Scaffold(appBar: const ShuelaTopBar(title: ''), body: _err != null ? StateView(kind: StateKind.error, message: _err.toString(), actionLabel: s.t('common.retry'), onAction: _load) : const Center(child: CircularProgressIndicator()));
+      return Scaffold(appBar: const ShuelaTopBar(title: ''), body: _err != null ? StateView(kind: StateKind.error, message: _err.toString(), actionLabel: s.t('common.retry'), onAction: _load) : const Center(child: LoadingDots()));
     }
     final personal = (d['personal'] as Map?) ?? const {};
     final state = (personal['state'] as String?) ?? (app.subscription(widget.courseId)?['state'] as String?);
@@ -66,7 +66,7 @@ class _CourseScreenState extends State<CourseScreen> {
 
     return Scaffold(
       body: Stack(children: [
-        RefreshIndicator(
+        DotsRefresh(
           onRefresh: _load,
           child: CustomScrollView(slivers: [
             SliverAppBar(

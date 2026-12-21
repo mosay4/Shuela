@@ -17,42 +17,140 @@ class MotionPrefs extends InheritedWidget {
   bool updateShouldNotify(MotionPrefs o) => o.reduce != reduce;
 }
 
-/// Calm "lift and fade" page transition; the outgoing page dims and sinks slightly.
+/// Fade-through page transition: the outgoing page is fully gone (and ignores touches) before the
+/// incoming page starts to appear, so two pages are never drawn on top of each other. Pages are
+/// transparent over the ambient background, so any overlap would show both at once (owner, 21-12).
 class ShuelaPageTransitionsBuilder extends PageTransitionsBuilder {
   const ShuelaPageTransitionsBuilder({this.durationMs = 420});
   final int durationMs;
   @override
   Duration get transitionDuration => Duration(milliseconds: durationMs);
   @override
-  Duration get reverseTransitionDuration => Duration(milliseconds: (durationMs * 0.8).round());
+  Duration get reverseTransitionDuration => Duration(milliseconds: (durationMs * 0.85).round());
   @override
-  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation, Animation<double> secondary, Widget child) {
-    if (reduceMotion(context)) return FadeTransition(opacity: animation, child: child);
-    final inCurve = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-    final outCurve = CurvedAnimation(parent: secondary, curve: Curves.easeOutCubic);
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation, Animation<double> secondary, Widget child) =>
+      FadeThroughTransition(animation: animation, secondary: secondary, child: child);
+}
+
+/// The incoming page appears in the last 62% of the timeline; the outgoing one leaves in the first 38%.
+class FadeThroughTransition extends StatelessWidget {
+  const FadeThroughTransition({super.key, required this.animation, required this.secondary, required this.child});
+  final Animation<double> animation, secondary;
+  final Widget child;
+  static const split = 0.38;
+  @override
+  Widget build(BuildContext context) {
+    final reduce = reduceMotion(context);
     return AnimatedBuilder(
-      animation: Listenable.merge([inCurve, outCurve]),
+      animation: Listenable.merge([animation, secondary]),
       child: child,
       builder: (context, child) {
-        final t = inCurve.value, s = outCurve.value;
-        return Opacity(
-          opacity: (t.clamp(0.0, 1.0) * (1 - s * 0.85)).clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, (1 - t) * 28 + s * -10),
-            child: Transform.scale(scale: (0.985 + 0.015 * t) * (1 - 0.02 * s), child: child),
-          ),
-        );
+        final a = animation.value, s = secondary.value;
+        final inT = Curves.easeOutCubic.transform(((a - split) / (1 - split)).clamp(0.0, 1.0));
+        final outT = Curves.easeInCubic.transform((s / split).clamp(0.0, 1.0));
+        final opacity = (inT * (1 - outT)).clamp(0.0, 1.0);
+        final busy = a < 1 || s > 0; // mid-transition: never take touches
+        Widget w = child!;
+        if (!reduce) {
+          final scale = (0.94 + 0.06 * inT) * (1 + 0.03 * outT);
+          w = Transform.scale(scale: scale, child: Transform.translate(offset: Offset(0, (1 - inT) * 22), child: w));
+        }
+        return IgnorePointer(ignoring: busy && opacity < 1, child: Opacity(opacity: opacity, child: w));
       },
     );
   }
 }
 
+/// The app's route: opaque, fade-through, used for every push.
+class ShuelaRoute<T> extends PageRoute<T> {
+  ShuelaRoute({required this.builder, super.settings, this.durationMs = 420});
+  final WidgetBuilder builder;
+  final int durationMs;
+  @override
+  bool get opaque => true;
+  @override
+  bool get maintainState => true;
+  @override
+  Color? get barrierColor => null;
+  @override
+  String? get barrierLabel => null;
+  @override
+  Duration get transitionDuration => Duration(milliseconds: durationMs);
+  @override
+  Duration get reverseTransitionDuration => Duration(milliseconds: (durationMs * 0.85).round());
+  @override
+  Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) => builder(context);
+  @override
+  Widget buildTransitions(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) =>
+      FadeThroughTransition(animation: animation, secondary: secondaryAnimation, child: child);
+  @override
+  bool canTransitionTo(TransitionRoute<dynamic> nextRoute) => nextRoute is PageRoute; // the old page fades out under every page push
+}
+
 /// Route helper using the same transition everywhere (plus an ambient pulse).
-Route<T> shuelaRoute<T>(Widget page, {String? name}) => MaterialPageRoute<T>(builder: (_) => page, settings: RouteSettings(name: name));
+Route<T> shuelaRoute<T>(Widget page, {String? name, int durationMs = 420}) => ShuelaRoute<T>(builder: (_) => page, settings: RouteSettings(name: name), durationMs: durationMs);
 
 Future<T?> go<T>(BuildContext context, Widget page) {
   AmbientScope.maybeOf(context)?.pulse();
   return Navigator.of(context).push<T>(shuelaRoute(page));
+}
+
+/// Keeps every tab alive but shows one: the old tab fades out completely before the new one fades
+/// in, and hidden tabs ignore touches and stop their tickers.
+class FadeThroughStack extends StatefulWidget {
+  const FadeThroughStack({super.key, required this.index, required this.children, this.durationMs = 380});
+  final int index;
+  final List<Widget> children;
+  final int durationMs;
+  @override
+  State<FadeThroughStack> createState() => _FadeThroughStackState();
+}
+
+class _FadeThroughStackState extends State<FadeThroughStack> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: Duration(milliseconds: widget.durationMs), value: 1);
+  late int _from = widget.index;
+  @override
+  void didUpdateWidget(FadeThroughStack old) {
+    super.didUpdateWidget(old);
+    if (old.index != widget.index) {
+      _from = old.index;
+      _c.forward(from: reduceMotion(context) ? 1 : 0);
+    }
+  }
+  @override
+  void dispose() { _c.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) {
+        final t = _c.value;
+        const split = 0.4;
+        return Stack(fit: StackFit.expand, children: [
+          for (var i = 0; i < widget.children.length; i++)
+            Builder(builder: (context) {
+              final current = i == widget.index;
+              final leaving = i == _from && !current && t < split;
+              double o = 0;
+              var scale = 1.0;
+              if (current) { final x = Curves.easeOutCubic.transform(((t - split) / (1 - split)).clamp(0.0, 1.0)); o = x; scale = 0.97 + 0.03 * x; }
+              if (leaving) { o = 1 - Curves.easeInCubic.transform(t / split); scale = 1 + 0.02 * (1 - o); }
+              final visible = o > 0;
+              return Offstage(
+                offstage: !visible && !current,
+                child: IgnorePointer(
+                  ignoring: !current || t < 1,
+                  child: TickerMode(
+                    enabled: current || leaving,
+                    child: Opacity(opacity: o, child: Transform.scale(scale: scale, child: widget.children[i])),
+                  ),
+                ),
+              );
+            }),
+        ]);
+      },
+    );
+  }
 }
 
 /// Any tappable surface: gentle press-in, soft red glow, light haptic, ambient pulse.

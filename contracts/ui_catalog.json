@@ -1255,12 +1255,6 @@
    "en": "Dark mode",
    "max": 300
   },
-  "account.theme_system": {
-   "screen": "account",
-   "ar": "حسب الجهاز",
-   "en": "System",
-   "max": 300
-  },
   "account.theme_light": {
    "screen": "account",
    "ar": "نهاري",
@@ -1325,12 +1319,6 @@
    "screen": "account",
    "ar": "الإعدادات",
    "en": "Settings",
-   "max": 300
-  },
-  "account.reduce_motion": {
-   "screen": "account",
-   "ar": "تقليل الحركة",
-   "en": "Reduce motion",
    "max": 300
   },
   "account.edit_name": {
@@ -1578,6 +1566,90 @@
    "ar": "$",
    "en": "USD",
    "max": 300
+  },
+  "home.guest": {
+   "screen": "home",
+   "ar": "ضيفنا العزيز",
+   "en": "Our guest",
+   "max": 160
+  },
+  "home.packages": {
+   "screen": "home",
+   "ar": "الباقات",
+   "en": "Packages",
+   "max": 160
+  },
+  "home.courses_title": {
+   "screen": "home",
+   "ar": "الدورات",
+   "en": "Courses",
+   "max": 160
+  },
+  "home.courses_count": {
+   "screen": "home",
+   "ar": "دورة",
+   "en": "courses",
+   "max": 160
+  },
+  "farouq.cta": {
+   "screen": "home",
+   "ar": "اسأل فاروق",
+   "en": "Ask Farouq",
+   "max": 160
+  },
+  "farouq.home_hint": {
+   "screen": "home",
+   "ar": "يشرح لك الدروس ويجيب أسئلتك",
+   "en": "Explains lessons and answers your questions",
+   "max": 160
+  },
+  "account.theme_day": {
+   "screen": "account",
+   "ar": "وضع النهار",
+   "en": "Day mode",
+   "max": 160
+  },
+  "account.theme_night": {
+   "screen": "account",
+   "ar": "وضع الليل",
+   "en": "Night mode",
+   "max": 160
+  },
+  "account.appearance": {
+   "screen": "account",
+   "ar": "المظهر واللغة",
+   "en": "Look & language",
+   "max": 160
+  },
+  "account.active_courses": {
+   "screen": "account",
+   "ar": "دورات فعّالة",
+   "en": "Active courses",
+   "max": 160
+  },
+  "account.my_certs": {
+   "screen": "account",
+   "ar": "شهادات",
+   "en": "Certificates",
+   "max": 160
+  },
+  "account.copied": {
+   "screen": "account",
+   "ar": "تم نسخ رقم الطالب",
+   "en": "Student ID copied",
+   "max": 160
+  },
+  "account.help": {
+   "screen": "account",
+   "ar": "المساعدة والمعلومات",
+   "en": "Help & info",
+   "max": 160
+  },
+  "account.change_lang": {
+   "screen": "account",
+   "ar": "تغيير اللغة",
+   "en": "Change language",
+   "max": 160
   }
  },
  "elements": [
@@ -2101,7 +2173,7 @@
   "radius": 18,
   "cardBorderOpacity": 0.08,
   "shadowOpacity": 0.06,
-  "fontFamily": "Almarai",
+  "fontFamily": "Cairo",
   "ambient.enabled": true,
   "ambient.intensity": 1.0,
   "ambient.speed": 1.0,
@@ -2113,7 +2185,6 @@
   "home.flameSwapEveryMs": 7000
  },
  "fonts": [
-  "Almarai",
-  "IBMPlexSansArabic"
+  "Cairo"
  ]
 }

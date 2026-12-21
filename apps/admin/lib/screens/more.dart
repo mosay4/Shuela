@@ -46,22 +46,30 @@ class MoreScreen extends StatelessWidget {
       showBack: false,
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 4, 20, 100), children: [
         for (final g in groups) ...[
-          Padding(padding: const EdgeInsets.fromLTRB(4, 14, 4, 8), child: Text(g.$1, style: context.tt.titleSmall?.copyWith(color: context.pal.muted))),
+          SectionTitle(g.$1, padding: const EdgeInsets.fromLTRB(4, 18, 4, 10)),
           GlassCard(padding: const EdgeInsets.symmetric(vertical: 4), child: Column(children: [
-            for (final it in g.$2) ListTile(
-              leading: Icon(it.$1, color: context.cs.primary),
-              title: Text(it.$2, style: const TextStyle(fontWeight: FontWeight.w700)),
-              trailing: Row(mainAxisSize: MainAxisSize.min, children: [if (it.$4 > 0) Badge(label: Text('${it.$4}'), backgroundColor: context.cs.primary), const Icon(Icons.chevron_right_rounded)]),
+            for (final it in g.$2) Pressable(
+              glow: false,
               onTap: () async { await go(context, it.$3); st.refreshBadges(); },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                child: Row(children: [
+                  Container(width: 36, height: 36, decoration: BoxDecoration(color: context.cs.primary.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)), child: Icon(it.$1, size: 20, color: context.cs.primary)),
+                  const SizedBox(width: 12),
+                  Expanded(child: FitText(it.$2, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
+                  if (it.$4 > 0) Badge(label: Text('${it.$4}'), backgroundColor: context.cs.primary),
+                  const SizedBox(width: 6),
+                  Icon(Icons.chevron_right_rounded, color: context.pal.muted),
+                ]),
+              ),
             ),
           ])),
         ],
-        Padding(padding: const EdgeInsets.fromLTRB(4, 14, 4, 8), child: Text(context.L('الحساب والمظهر', 'Account & appearance'), style: context.tt.titleSmall?.copyWith(color: context.pal.muted))),
+        SectionTitle(context.L('الحساب والمظهر', 'Account & appearance'), padding: const EdgeInsets.fromLTRB(4, 18, 4, 10)),
         GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SegmentedButton<String>(showSelectedIcon: false, segments: const [ButtonSegment(value: 'ar', label: Text('العربية')), ButtonSegment(value: 'en', label: Text('English'))], selected: {st.lang}, onSelectionChanged: (v) => st.setLang(v.first)),
-          const SizedBox(height: 10),
-          SegmentedButton<ThemeMode>(showSelectedIcon: false, segments: [ButtonSegment(value: ThemeMode.system, icon: const Icon(Icons.brightness_auto_rounded), label: Text(context.L('تلقائي', 'Auto'))), ButtonSegment(value: ThemeMode.light, icon: const Icon(Icons.light_mode_rounded), label: Text(context.L('نهاري', 'Light'))), ButtonSegment(value: ThemeMode.dark, icon: const Icon(Icons.dark_mode_rounded), label: Text(context.L('ليلي', 'Dark')))], selected: {st.themeMode}, onSelectionChanged: (v) => st.setTheme(v.first)),
-          SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(context.L('أصوات التنبيه', 'Alert sounds')), value: Sounds.enabled, onChanged: (v) { Sounds.enabled = v; st.prefs.setBool('sounds', v); (context as Element).markNeedsBuild(); if (v) Sounds.play(Tone.notify); }),
+          _SettingRow(icon: st.isDark ? Icons.nightlight_round : Icons.wb_sunny_rounded, title: st.isDark ? context.L('وضع الليل', 'Night mode') : context.L('وضع النهار', 'Day mode'), trailing: DayNightToggle(dark: st.isDark, onChanged: st.setDark)),
+          _SettingRow(icon: Icons.translate_rounded, title: context.L('اللغة', 'Language'), subtitle: st.ar ? 'العربية' : 'English', trailing: LanguageGlobe(lang: st.lang, onSwitch: (l) => st.setLang(l))),
+          _SettingRow(icon: Sounds.enabled ? Icons.volume_up_rounded : Icons.volume_off_rounded, title: context.L('أصوات التنبيه', 'Alert sounds'), trailing: Switch(value: Sounds.enabled, onChanged: (v) { Sounds.enabled = v; st.prefs.setBool('sounds', v); (context as Element).markNeedsBuild(); if (v) Sounds.play(Tone.notify); })),
           const Divider(),
           ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.password_rounded), title: Text(context.L('تغيير كلمة المرور', 'Change password')), onTap: () => showFormSheet(context, title: context.L('تغيير كلمة المرور', 'Change password'), fields: [FieldSpec('currentPassword', context.L('الحالية', 'Current'), kind: FieldKind.password, required: true), FieldSpec('newPassword', context.L('الجديدة (10 أحرف على الأقل)', 'New (10+ chars)'), kind: FieldKind.password, required: true)], onSave: (v) => _api.post('/api/v1/admin/auth/password', v))),
           ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.logout_rounded, color: context.cs.primary), title: Text(context.L('تسجيل الخروج', 'Sign out'), style: TextStyle(color: context.cs.primary, fontWeight: FontWeight.w700)), onTap: () async {
@@ -74,6 +82,27 @@ class MoreScreen extends StatelessWidget {
       ]),
     );
   }
+}
+
+class _SettingRow extends StatelessWidget {
+  const _SettingRow({required this.icon, required this.title, required this.trailing, this.subtitle});
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget trailing;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(children: [
+          Container(width: 36, height: 36, decoration: BoxDecoration(color: context.cs.primary.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)), child: Icon(icon, size: 20, color: context.cs.primary)),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            FitText(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+            if (subtitle != null) Text(subtitle!, style: TextStyle(color: context.pal.muted, fontSize: 12.5)),
+          ])),
+          trailing,
+        ]),
+      );
 }
 
 /// Admin feed (new orders, requests, support…) — each item opens its target.

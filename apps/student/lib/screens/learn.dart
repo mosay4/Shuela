@@ -67,7 +67,7 @@ class _LearnScreenState extends State<LearnScreen> {
     final s = context.s;
     final d = _d;
     if (d == null) {
-      return Scaffold(appBar: ShuelaTopBar(title: s.pick(app.course(widget.courseId)?['title'])), body: _err != null ? StateView(kind: (_err is ApiException && (_err as ApiException).isOffline) ? StateKind.offline : StateKind.error, message: _err.toString(), actionLabel: s.t('common.retry'), onAction: _load) : const Center(child: CircularProgressIndicator()));
+      return Scaffold(appBar: ShuelaTopBar(title: s.pick(app.course(widget.courseId)?['title'])), body: _err != null ? StateView(kind: (_err is ApiException && (_err as ApiException).isOffline) ? StateKind.offline : StateKind.error, message: _err.toString(), actionLabel: s.t('common.retry'), onAction: _load) : const Center(child: LoadingDots()));
     }
     final course = (d['course'] as Map?) ?? const {};
     final ent = (d['entitlement'] as Map?) ?? const {};
@@ -78,7 +78,7 @@ class _LearnScreenState extends State<LearnScreen> {
       appBar: ShuelaTopBar(title: s.pick(course['title']), orgName: s.t('splash.org_name'), actions: [
         IconButton(tooltip: s.t('farouq.title'), onPressed: () => openFarouq(context, widget.courseId), icon: const Icon(Icons.chat_bubble_outline_rounded)),
       ]),
-      body: RefreshIndicator(
+      body: DotsRefresh(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),

@@ -47,12 +47,14 @@ class _ShuelaAdminAppState extends State<ShuelaAdminApp> {
             theme: buildShuelaTheme(k, Brightness.light),
             darkTheme: buildShuelaTheme(k, Brightness.dark),
             themeMode: st.themeMode,
+            themeAnimationDuration: const Duration(milliseconds: 850),
+            themeAnimationCurve: Curves.easeInOutCubic,
             locale: Locale(st.lang),
             supportedLocales: const [Locale('ar'), Locale('en')],
             localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
             builder: (context, child) {
               final theme = Theme.of(context);
-              final dark = theme.brightness == Brightness.dark;
+              final dark = st.isDark; // the chosen mode, so the background sweep starts on tap
               return StringsScope(
                 strings: Strings(st.lang, const {}),
                 child: MotionPrefs(

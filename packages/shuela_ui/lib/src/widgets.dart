@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'ambient.dart';
 import 'brand.dart';
+import 'fx.dart';
 import 'motion.dart';
 import 'tokens.dart';
 
@@ -53,7 +54,7 @@ class PrimaryButton extends StatelessWidget {
           ? const SizedBox(key: ValueKey('l'), width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
           : Row(key: const ValueKey('t'), mainAxisSize: MainAxisSize.min, children: [
               if (icon != null) ...[Icon(icon, size: 20, color: Colors.white), const SizedBox(width: 8)],
-              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17))),
+              Flexible(child: FitText(label, alignment: Alignment.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17))),
             ]),
     );
     return Pressable(
@@ -98,7 +99,7 @@ class SoftButton extends StatelessWidget {
         decoration: BoxDecoration(color: context.isDark ? const Color(0x1AFFFFFF) : const Color(0xE6FFFFFF), borderRadius: BorderRadius.circular(p.radius), border: Border.all(color: p.border)),
         child: Row(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min, children: [
           if (leading != null) ...[leading!, const SizedBox(width: 10)],
-          Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: foreground ?? context.cs.onSurface))),
+          Flexible(child: FitText(label, alignment: Alignment.center, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: foreground ?? context.cs.onSurface))),
         ]),
       ),
     );
@@ -140,7 +141,12 @@ class ShuelaField extends StatelessWidget {
         textDirection: textDirection,
         inputFormatters: inputFormatters,
         style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-        decoration: InputDecoration(hintText: hint, prefixIcon: icon == null ? null : Icon(icon, size: 22), suffixIcon: suffix, counterText: ''),
+        decoration: InputDecoration(
+          hint: maxLines > 1 && !obscure ? Text(hint, style: TextStyle(color: context.pal.muted)) : FitText(hint, style: TextStyle(color: context.pal.muted, fontSize: 16)),
+          prefixIcon: icon == null ? null : Icon(icon, size: 22),
+          suffixIcon: suffix,
+          counterText: '',
+        ),
       );
 }
 
@@ -178,7 +184,7 @@ class PillTabs<T> extends StatelessWidget {
                 border: Border.all(color: on ? cs.primary : p.border),
                 boxShadow: on ? [BoxShadow(color: cs.primary.withValues(alpha: 0.25), blurRadius: 14, offset: const Offset(0, 6))] : [],
               ),
-              child: Text(label(it), style: TextStyle(fontWeight: FontWeight.w700, color: on ? Colors.white : cs.onSurface.withValues(alpha: 0.8))),
+              child: Text(label(it), maxLines: 1, style: TextStyle(fontWeight: FontWeight.w700, color: on ? Colors.white : cs.onSurface.withValues(alpha: 0.8))),
             ),
           );
         },
@@ -212,7 +218,7 @@ class ShuelaTopBar extends StatelessWidget implements PreferredSizeWidget {
                 const SizedBox(width: 12),
                 const FlameLogo(height: 34),
                 const SizedBox(width: 8),
-                Flexible(child: Text(orgName!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+                Flexible(child: FitText(orgName!, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
                 const Spacer(),
                 ...?actions,
               ]),
@@ -222,7 +228,7 @@ class ShuelaTopBar extends StatelessWidget implements PreferredSizeWidget {
               height: 56,
               child: Row(children: [
                 if (canPop) IconButton(tooltip: MaterialLocalizations.of(context).backButtonTooltip, onPressed: onBack ?? () => Navigator.of(context).maybePop(), icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 22)) else const SizedBox(width: 12),
-                Expanded(child: Text(title!, maxLines: 1, overflow: TextOverflow.ellipsis, style: context.tt.titleLarge?.copyWith(fontSize: 24))),
+                Expanded(child: FitText(title!, style: context.tt.titleLarge?.copyWith(fontSize: 24))),
                 if (orgName == null) ...?actions,
               ]),
             ),
@@ -365,8 +371,8 @@ class Avatar extends StatelessWidget {
     final initials = name.trim().isEmpty ? '؟' : name.trim().characters.first;
     final fallback = Container(
       width: size, height: size, alignment: Alignment.center,
-      decoration: BoxDecoration(shape: BoxShape.circle, color: context.cs.primary.withValues(alpha: 0.1)),
-      child: Text(initials, style: TextStyle(fontWeight: FontWeight.w800, fontSize: size * 0.4, color: context.cs.primary)),
+      decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [kFlameEmber, kFlameRed, kFlameDeep])),
+      child: Text(initials, style: TextStyle(fontWeight: FontWeight.w800, fontSize: size * 0.42, color: Colors.white, height: 1.2)),
     );
     if (url == null) return fallback;
     return ClipOval(child: Image.network(url!, width: size, height: size, fit: BoxFit.cover, headers: headers, errorBuilder: (_, _, _) => fallback, gaplessPlayback: true));
@@ -382,7 +388,12 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: padding,
-        child: Row(children: [Expanded(child: Text(text, style: context.tt.titleLarge?.copyWith(fontSize: 20))), ?trailing]),
+        child: Row(children: [
+          Container(width: 5, height: 22, decoration: BoxDecoration(borderRadius: BorderRadius.circular(3), gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [kFlameEmber, kFlameRed, kFlameDeep]))),
+          const SizedBox(width: 10),
+          Expanded(child: FitText(text, style: context.tt.titleLarge?.copyWith(fontSize: 20))),
+          ?trailing,
+        ]),
       );
 }
 

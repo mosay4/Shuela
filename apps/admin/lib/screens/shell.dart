@@ -32,10 +32,7 @@ class _AdminShellState extends State<AdminShell> {
       (Icons.apps_rounded, context.L('المزيد', 'More'), (b['support'] ?? 0) as int),
     ];
     final wide = MediaQuery.sizeOf(context).width >= 900;
-    final body = Stack(children: [
-      for (var i = 0; i < _pages.length; i++)
-        IgnorePointer(ignoring: i != _i, child: AnimatedOpacity(opacity: i == _i ? 1 : 0, duration: const Duration(milliseconds: 240), child: TickerMode(enabled: i == _i, child: _pages[i]))),
-    ]);
+    final body = FadeThroughStack(index: _i, children: _pages);
     Widget badge(int n, Widget child) => n == 0 ? child : Badge(label: Text('$n'), backgroundColor: context.cs.primary, child: child);
     if (wide) {
       return Scaffold(

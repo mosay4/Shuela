@@ -2,7 +2,7 @@
 // platform's silent/DND mode is honoured by the notification channel and audio focus.
 import 'package:audioplayers/audioplayers.dart';
 
-enum Tone { send, receive, notify, success, splash, tap }
+enum Tone { send, receive, notify, success, splash, tap, ignite, day, night, whoosh, pop }
 
 class Sounds {
   static bool enabled = true;

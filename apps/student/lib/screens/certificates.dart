@@ -41,12 +41,12 @@ class _CertificatesScreenState extends State<CertificatesScreen> {
   Widget build(BuildContext context) {
     final s = context.s;
     final items = _items;
-    return RefreshIndicator(
+    return DotsRefresh(
       onRefresh: _load,
       child: CustomScrollView(physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()), slivers: [
         SliverToBoxAdapter(child: ShuelaTopBar(title: s.t('certs.title'), showBack: false)),
         if (items == null)
-          SliverFillRemaining(hasScrollBody: false, child: _err != null ? StateView(kind: StateKind.offline, message: s.t('common.offline'), actionLabel: s.t('common.retry'), onAction: _load) : const Center(child: CircularProgressIndicator()))
+          SliverFillRemaining(hasScrollBody: false, child: _err != null ? StateView(kind: StateKind.offline, message: s.t('common.offline'), actionLabel: s.t('common.retry'), onAction: _load) : const Center(child: LoadingDots()))
         else if (items.isEmpty)
           SliverFillRemaining(hasScrollBody: false, child: StateView(kind: StateKind.empty, message: s.t('certs.empty')))
         else
@@ -104,8 +104,8 @@ class _CertificateScreenState extends State<CertificateScreen> {
     final d = _d!;
     final c = (d['certificate'] as Map).cast<String, dynamic>();
     final s = context.s;
-    final bold = pw.Font.ttf(await rootBundle.load('packages/shuela_ui/assets/fonts/Almarai-ExtraBold.ttf'));
-    final reg = pw.Font.ttf(await rootBundle.load('packages/shuela_ui/assets/fonts/Almarai-Regular.ttf'));
+    final bold = pw.Font.ttf(await rootBundle.load('packages/shuela_ui/assets/fonts/Cairo-ExtraBold.ttf'));
+    final reg = pw.Font.ttf(await rootBundle.load('packages/shuela_ui/assets/fonts/Cairo-Regular.ttf'));
     final tpl = (d['template'] as Map?)?['imageFile'] as String?;
     Uint8List? bg;
     if (tpl != null) { try { bg = await AppState.I.api.bytes('/media/p/$tpl'); } catch (_) {} }
@@ -180,7 +180,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
   Widget build(BuildContext context) {
     final s = context.s;
     final d = _d;
-    if (d == null) return Scaffold(appBar: ShuelaTopBar(title: s.t('certs.title')), body: _err != null ? StateView(kind: StateKind.error, message: _err.toString(), actionLabel: s.t('common.retry'), onAction: _load) : const Center(child: CircularProgressIndicator()));
+    if (d == null) return Scaffold(appBar: ShuelaTopBar(title: s.t('certs.title')), body: _err != null ? StateView(kind: StateKind.error, message: _err.toString(), actionLabel: s.t('common.retry'), onAction: _load) : const Center(child: LoadingDots()));
     final c = (d['certificate'] as Map).cast<String, dynamic>();
     final revoked = c['status'] == 'revoked';
     return Scaffold(
@@ -195,7 +195,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
               decoration: BoxDecoration(border: Border.all(color: kRed, width: 2), borderRadius: BorderRadius.circular(12)),
               padding: const EdgeInsets.all(14),
               child: FittedBox(child: SizedBox(width: 560, height: 370, child: DefaultTextStyle(
-                style: const TextStyle(color: Colors.black, fontFamily: 'packages/shuela_ui/Almarai'),
+                style: const TextStyle(color: Colors.black, fontFamily: 'packages/shuela_ui/Cairo'),
                 child: Column(children: [
                   const Row(mainAxisAlignment: MainAxisAlignment.center, children: [FlameLogo(height: 34), SizedBox(width: 8), Text('مؤسسة شعلة التعليمية', style: TextStyle(color: kRed, fontWeight: FontWeight.w800, fontSize: 18))]),
                   const SizedBox(height: 16),

@@ -5,6 +5,7 @@ export 'src/ambient.dart';
 export 'src/api.dart';
 export 'src/brand.dart';
 export 'src/format.dart';
+export 'src/fx.dart';
 export 'src/motion.dart';
 export 'src/sounds.dart';
 export 'src/strings.dart';

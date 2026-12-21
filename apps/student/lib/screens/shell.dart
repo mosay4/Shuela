@@ -1,5 +1,5 @@
 // Bottom navigation: الرئيسية / دوراتي / شهاداتي / حسابي with a sliding glass indicator.
-// Tabs keep their state; switching cross-fades and pulses the ambient light.
+// Tabs keep their state; switching fades the old tab out completely before the new one appears.
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:shuela_ui/shuela_ui.dart';
@@ -66,18 +66,10 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         onPopInvokedWithResult: (didPop, _) { if (!didPop) _select(0); },
         child: Scaffold(
           extendBody: true,
-          body: Stack(children: [
-            for (var i = 0; i < _pages.length; i++)
-              IgnorePointer(
-                ignoring: i != _tab,
-                child: AnimatedOpacity(
-                  opacity: i == _tab ? 1 : 0,
-                  duration: Duration(milliseconds: reduceMotion(context) ? 0 : 260),
-                  curve: Curves.easeOut,
-                  child: TickerMode(enabled: i == _tab, child: i == 0 || context.app.signedIn ? _pages[i] : _GuestGate(index: i)),
-                ),
-              ),
-          ]),
+          body: FadeThroughStack(
+            index: _tab,
+            children: [for (var i = 0; i < _pages.length; i++) i == 0 || context.app.signedIn ? _pages[i] : _GuestGate(index: i)],
+          ),
           bottomNavigationBar: _NavBar(items: items, index: _tab, onTap: _select),
         ),
       ),

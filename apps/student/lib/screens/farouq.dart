@@ -212,7 +212,7 @@ class _FarouqChatState extends State<FarouqChat> {
         ])),
       Expanded(
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const Center(child: LoadingDots())
             : !enabled
                 ? StateView(kind: StateKind.locked, message: s.t('farouq.disabled'))
                 : ListView.builder(

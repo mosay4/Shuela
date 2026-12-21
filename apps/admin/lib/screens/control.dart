@@ -94,7 +94,7 @@ class _ControlCentreScreenState extends State<ControlCentreScreen> with SingleTi
           IconButton(tooltip: context.L('حفظ المسودة', 'Save draft'), onPressed: _dirty && !_saving ? _save : null, icon: _saving ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.save_rounded)),
         ]),
         body: cat == null
-            ? (_err != null ? StateView(kind: StateKind.error, message: '$_err', actionLabel: context.L('إعادة المحاولة', 'Retry'), onAction: _load) : const Center(child: CircularProgressIndicator()))
+            ? (_err != null ? StateView(kind: StateKind.error, message: '$_err', actionLabel: context.L('إعادة المحاولة', 'Retry'), onAction: _load) : const Center(child: LoadingDots()))
             : Column(children: [
                 TabBar(controller: _tabs, isScrollable: true, tabAlignment: TabAlignment.start, indicatorColor: context.cs.primary, labelColor: context.cs.primary, tabs: [
                   Tab(text: context.L('النصوص', 'Texts')), Tab(text: context.L('الهوية والحركة', 'Identity & motion')), Tab(text: context.L('القواعد', 'Rules')),
@@ -236,7 +236,7 @@ class _ThemeTabState extends State<_ThemeTab> with AutomaticKeepAliveClientMixin
   Widget build(BuildContext context) {
     super.build(context);
     final defs = (widget.cat['theme'] as Map).cast<String, dynamic>();
-    final fonts = ((widget.cat['fonts'] as List?) ?? const ['Almarai']).cast<String>();
+    final fonts = ((widget.cat['fonts'] as List?) ?? const ['Cairo']).cast<String>();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 60), children: [
       GlassCard(child: Text(context.L('الهوية المعتمدة هي القيم الافتراضية. أي تعديل يبقى ضمن حدود آمنة ويمكن التراجع عنه بنسخة سابقة.', 'Approved identity is the default. Changes stay within safe bounds and can be rolled back.'), style: TextStyle(color: context.pal.muted))),
       const SizedBox(height: 10),

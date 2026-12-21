@@ -101,7 +101,7 @@ class _SupportScreenState extends State<SupportScreen> {
       body: Column(children: [
         Expanded(
           child: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const Center(child: LoadingDots())
               : ListView(
                   controller: _scroll,
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),

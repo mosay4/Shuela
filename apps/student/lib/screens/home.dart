@@ -59,10 +59,11 @@ class HomeScreenState extends State<HomeScreen> {
           if (banners.isNotEmpty) sections.add(_Banners(banners: banners));
         case 'home.categories':
           if (cats.isNotEmpty) {
-            final items = ['', ...cats.map((c) => c['id'] as String)];
-            sections.add(Padding(padding: const EdgeInsets.only(top: 18), child: PillTabs<String>(items: items, selected: _cat, onSelect: (v) => setState(() => _cat = v), label: (v) => v.isEmpty ? s.t('home.all') : s.pick(cats.firstWhere((c) => c['id'] == v)['name']))));
+            sections.add(SectionTitle(s.t('home.packages'), padding: const EdgeInsets.fromLTRB(20, 20, 20, 10)));
+            sections.add(_Packages(cats: cats, selected: _cat, onSelect: (v) => setState(() => _cat = v)));
           }
         case 'home.courses':
+          if (courses.isNotEmpty) sections.add(SectionTitle(_cat.isEmpty ? s.t('home.courses_title') : s.pick(cats.firstWhere((c) => c['id'] == _cat, orElse: () => const {})['name']), padding: const EdgeInsets.fromLTRB(20, 22, 20, 0)));
           sections.add(AnimatedSwitcher(
             duration: const Duration(milliseconds: 350),
             child: Column(key: ValueKey(_cat), children: [
@@ -76,7 +77,7 @@ class HomeScreenState extends State<HomeScreen> {
       }
     }
 
-    return RefreshIndicator(
+    return DotsRefresh(
       onRefresh: _refresh,
       edgeOffset: MediaQuery.paddingOf(context).top + 60,
       child: CustomScrollView(
@@ -143,7 +144,7 @@ class _HeaderState extends State<_Header> {
                 const SizedBox(width: 10),
                 Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(greet, style: TextStyle(color: context.pal.muted, fontSize: 13, fontWeight: FontWeight.w600)),
-                  Text(first ?? s.t('home.login'), style: context.tt.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+                  ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.3), child: FitText(first ?? s.t('home.guest'), style: context.tt.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
                 ]),
               ]),
             ),
@@ -397,8 +398,103 @@ class CourseCover extends StatelessWidget {
   }
 }
 
-class _FarouqCard extends StatelessWidget {
+/// Packages (categories) as colour-coded cards in the identity palette; «الكل» first.
+class _Packages extends StatelessWidget {
+  const _Packages({required this.cats, required this.selected, required this.onSelect});
+  final List<Map> cats;
+  final String selected;
+  final ValueChanged<String> onSelect;
+
+  static const _palettes = [
+    [Color(0xFFE0452B), Color(0xFFA00102)],
+    [Color(0xFF2B2B33), Color(0xFF0E0E12)],
+    [Color(0xFFA00102), Color(0xFF5A0001)],
+    [Color(0xFFC8553D), Color(0xFF7A1F12)],
+    [Color(0xFF6B0F1A), Color(0xFF2A0508)],
+  ];
+
+  static IconData _icon(String name) {
+    if (name.contains('تسويق') || name.toLowerCase().contains('market')) return Icons.campaign_rounded;
+    if (name.contains('صين') || name.contains('لغ') || name.toLowerCase().contains('chinese') || name.toLowerCase().contains('language')) return Icons.translate_rounded;
+    if (name.contains('تجار') || name.toLowerCase().contains('commerce')) return Icons.shopping_bag_rounded;
+    if (name.contains('برمج') || name.toLowerCase().contains('code')) return Icons.code_rounded;
+    if (name.contains('تصميم') || name.toLowerCase().contains('design')) return Icons.palette_rounded;
+    return Icons.auto_stories_rounded;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.app;
+    final s = context.s;
+    final items = <(String, String, IconData, List<Color>, int)>[
+      ('', s.t('home.all'), Icons.local_fire_department_rounded, [context.isDark ? const Color(0xFF1C1C21) : Colors.white, context.isDark ? const Color(0xFF121215) : const Color(0xFFF7F1F1)], app.courses.length),
+      for (var i = 0; i < cats.length; i++)
+        (cats[i]['id'] as String, s.pick(cats[i]['name']), _icon(s.pick(cats[i]['name'])), _palettes[i % _palettes.length], app.courses.where((c) => c['categoryId'] == cats[i]['id']).length),
+    ];
+    return SizedBox(
+      height: 112,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+        itemCount: items.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (context, i) {
+          final it = items[i];
+          final on = it.$1 == selected;
+          final light = i == 0;
+          final fg = light ? context.cs.primary : Colors.white;
+          return Reveal(
+            delayMs: 40 * i.clamp(0, 6),
+            offset: 10,
+            child: Pressable(
+              onTap: () => onSelect(it.$1),
+              radius: 22,
+              child: AnimatedScale(
+                scale: on ? 1.0 : 0.94,
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutBack,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 280),
+                  width: 132,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(22),
+                    gradient: LinearGradient(begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: it.$4),
+                    border: Border.all(color: on ? (light ? context.cs.primary : Colors.white) : context.pal.border, width: on ? 2 : 1),
+                    boxShadow: [BoxShadow(color: (light ? Colors.black : it.$4.last).withValues(alpha: on ? 0.3 : 0.12), blurRadius: on ? 18 : 10, offset: const Offset(0, 6))],
+                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Container(width: 34, height: 34, decoration: BoxDecoration(color: (light ? context.cs.primary : Colors.white).withValues(alpha: 0.14), borderRadius: BorderRadius.circular(11)), child: Icon(it.$3, color: fg, size: 20)),
+                      const Spacer(),
+                      AnimatedOpacity(opacity: on ? 1 : 0, duration: const Duration(milliseconds: 200), child: Icon(Icons.check_circle_rounded, color: fg, size: 18)),
+                    ]),
+                    const Spacer(),
+                    FitText(it.$2, style: TextStyle(color: light ? context.cs.onSurface : Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+                    Text('${it.$5} ${s.t('home.courses_count')}', style: TextStyle(color: (light ? context.cs.onSurface : Colors.white).withValues(alpha: 0.65), fontSize: 12, fontWeight: FontWeight.w600)),
+                  ]),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Compact Farouq strip: breathing ring around the avatar and «typing» dots.
+class _FarouqCard extends StatefulWidget {
   const _FarouqCard();
+  @override
+  State<_FarouqCard> createState() => _FarouqCardState();
+}
+
+class _FarouqCardState extends State<_FarouqCard> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400))..repeat();
+  @override
+  void dispose() { _c.dispose(); super.dispose(); }
   @override
   Widget build(BuildContext context) {
     final app = context.app;
@@ -407,17 +503,37 @@ class _FarouqCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
       child: GlassCard(
         onTap: () => openFarouqPicker(context),
-        radius: 24,
-        padding: const EdgeInsets.all(18),
+        radius: 22,
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         child: Row(children: [
-          FarouqAvatar(photo: app.catalog['farouqPhoto'] as String?, size: 62),
-          const SizedBox(width: 14),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(s.t('farouq.title'), style: context.tt.titleLarge),
-            const SizedBox(height: 2),
-            Text(s.t('farouq.subtitle'), style: TextStyle(color: context.pal.muted, fontWeight: FontWeight.w600)),
+          AnimatedBuilder(
+            animation: _c,
+            builder: (context, child) => Container(
+              padding: const EdgeInsets.all(2.5),
+              decoration: BoxDecoration(shape: BoxShape.circle, gradient: SweepGradient(transform: GradientRotation(_c.value * 6.283), colors: const [kFlameEmber, kFlameRed, kFlameDeep, kFlameEmber])),
+              child: child,
+            ),
+            child: Container(padding: const EdgeInsets.all(2), decoration: BoxDecoration(shape: BoxShape.circle, color: context.pal.card), child: FarouqAvatar(photo: app.catalog['farouqPhoto'] as String?, size: 40)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Row(children: [
+              Text(s.t('farouq.title'), style: context.tt.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(width: 8),
+              AnimatedBuilder(animation: _c, builder: (_, _) => ThreeDots(wave: (_c.value * 2) % 1, size: 5)),
+            ]),
+            FitText(s.t('farouq.home_hint'), style: TextStyle(color: context.pal.muted, fontWeight: FontWeight.w600, fontSize: 12.5)),
           ])),
-          Container(width: 44, height: 44, decoration: BoxDecoration(color: context.cs.primary, shape: BoxShape.circle), child: const Icon(Icons.chat_bubble_rounded, color: Colors.white, size: 20)),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(gradient: const LinearGradient(colors: [kFlameEmber, kFlameRed]), borderRadius: BorderRadius.circular(14), boxShadow: [BoxShadow(color: kFlameRed.withValues(alpha: 0.3), blurRadius: 10, offset: const Offset(0, 4))]),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.chat_bubble_rounded, color: Colors.white, size: 15),
+              const SizedBox(width: 6),
+              Text(s.t('farouq.cta'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5)),
+            ]),
+          ),
         ]),
       ),
     );

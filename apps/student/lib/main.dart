@@ -52,15 +52,15 @@ class _ShuelaStudentAppState extends State<ShuelaStudentApp> {
             theme: buildShuelaTheme(k, Brightness.light),
             darkTheme: buildShuelaTheme(k, Brightness.dark),
             themeMode: app.themeMode,
-            themeAnimationDuration: const Duration(milliseconds: 450),
-            themeAnimationCurve: Curves.easeOutCubic,
+            themeAnimationDuration: const Duration(milliseconds: 850),
+            themeAnimationCurve: Curves.easeInOutCubic,
             locale: Locale(app.lang),
             supportedLocales: const [Locale('ar'), Locale('en')],
             localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
             builder: (context, child) {
               final theme = Theme.of(context);
-              final reduce = app.reduceMotionPref || (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
-              final dark = theme.brightness == Brightness.dark;
+              final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+              final dark = app.isDark; // the chosen mode, so the background sweep starts on tap
               return StringsScope(
                 strings: strings,
                 child: MotionPrefs(

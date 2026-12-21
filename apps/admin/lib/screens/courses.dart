@@ -110,7 +110,7 @@ class _CourseEditorState extends State<CourseEditor> with SingleTickerProviderSt
     return Scaffold(
       appBar: ShuelaTopBar(title: c?['titleAr'] as String? ?? '…'),
       body: c == null
-          ? (_err != null ? StateView(kind: StateKind.error, message: '$_err', actionLabel: context.L('إعادة المحاولة', 'Retry'), onAction: _load) : const Center(child: CircularProgressIndicator()))
+          ? (_err != null ? StateView(kind: StateKind.error, message: '$_err', actionLabel: context.L('إعادة المحاولة', 'Retry'), onAction: _load) : const Center(child: LoadingDots()))
           : Column(children: [
               TabBar(controller: _tabs, isScrollable: true, tabAlignment: TabAlignment.start, indicatorColor: context.cs.primary, labelColor: context.cs.primary, tabs: [
                 Tab(text: context.L('البيانات والسعر', 'Details & price')),

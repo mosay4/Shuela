@@ -25,7 +25,12 @@ async function setting<T>(c: Ctx, key: string, def: T): Promise<T> {
 }
 
 /** Email verification is enforced only once a real mail provider is configured (spec: no fake sends). */
+/** Pre-launch test mode: accounts open without email verification even when mail is configured.
+ *  Turned off (unset SHUELA_SKIP_VERIFICATION) as the last step before the public launch. */
+export const verificationSkipped = () => (globalThis as any).process?.env?.SHUELA_SKIP_VERIFICATION === '1';
+
 export async function emailVerificationRequired(c: Ctx) {
+  if (verificationSkipped()) return false;
   const mail = await setting<any>(c, 'mail', null);
   return !!(mail?.enabled && mail.apiKey);
 }

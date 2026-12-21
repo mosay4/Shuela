@@ -56,10 +56,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final items = _items;
     return Scaffold(
       appBar: ShuelaTopBar(title: s.t('notifications.title'), actions: [if (items?.any((n) => n['readAt'] == null) == true) TextButton(onPressed: _readAll, child: Text(s.t('notifications.mark_all')))]),
-      body: RefreshIndicator(
+      body: DotsRefresh(
         onRefresh: _load,
         child: items == null
-            ? (_err != null ? ListView(children: [const SizedBox(height: 120), StateView(kind: StateKind.offline, message: s.t('common.offline'), actionLabel: s.t('common.retry'), onAction: _load)]) : const Center(child: CircularProgressIndicator()))
+            ? (_err != null ? ListView(children: [const SizedBox(height: 120), StateView(kind: StateKind.offline, message: s.t('common.offline'), actionLabel: s.t('common.retry'), onAction: _load)]) : const Center(child: LoadingDots()))
             : items.isEmpty
                 ? ListView(children: [const SizedBox(height: 120), StateView(kind: StateKind.empty, message: s.t('notifications.empty'))])
                 : ListView.builder(

@@ -159,7 +159,7 @@ class _ExamScreenState extends State<ExamScreen> {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
-    if (_a == null) return Scaffold(appBar: ShuelaTopBar(title: s.t('exam.title')), body: _err != null ? StateView(kind: StateKind.error, message: _err.toString(), actionLabel: s.t('common.retry'), onAction: _load) : const Center(child: CircularProgressIndicator()));
+    if (_a == null) return Scaffold(appBar: ShuelaTopBar(title: s.t('exam.title')), body: _err != null ? StateView(kind: StateKind.error, message: _err.toString(), actionLabel: s.t('common.retry'), onAction: _load) : const Center(child: LoadingDots()));
     final qs = _qs;
     return Scaffold(
       appBar: ShuelaTopBar(title: s.t('exam.title'), actions: [TextButton(onPressed: _review, child: Text(s.t('exam.review')))]),
@@ -274,7 +274,7 @@ class _ResultScreenState extends State<ResultScreen> {
     final r = _r;
     Widget body;
     if (r == null) {
-      body = _err != null ? StateView(kind: StateKind.error, message: _err.toString(), actionLabel: s.t('common.retry'), onAction: _load) : const Center(child: CircularProgressIndicator());
+      body = _err != null ? StateView(kind: StateKind.error, message: _err.toString(), actionLabel: s.t('common.retry'), onAction: _load) : const Center(child: LoadingDots());
     } else if (r['published'] != true) {
       final at = r['availableAt'] as int?;
       final rem = at == null ? null : Duration(milliseconds: math.max(0, at - AppState.I.now));

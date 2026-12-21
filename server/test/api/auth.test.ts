@@ -104,3 +104,20 @@ test('Google sign-in is refused until configured (no fake success)', async () =>
   assert.equal(r.status, 503);
   assert.equal(r.json.error.code, 'google_disabled');
 });
+
+test('pre-launch test mode opens accounts without verification even when mail is configured', async () => {
+  const w = await world();
+  const a = await admin(w);
+  await call(w, 'PUT', '/api/v1/admin/settings/mail', { token: a, body: { value: { enabled: true, apiKey: 'k', from: 'x@example.com' } } });
+  const body = (i: number) => ({ fullName: `طالب تجربة ${i} محمد علي`, email: `t${i}@example.com`, whatsapp: '777100' + i, countryCode: '+967', password: 'Passw0rd!x', passwordConfirm: 'Passw0rd!x', acceptTerms: true, device: device(500 + i) });
+  const strict = await call(w, 'POST', '/api/v1/auth/register', { body: body(1) });
+  assert.equal(strict.json.verificationRequired, true);
+  process.env.SHUELA_SKIP_VERIFICATION = '1';
+  try {
+    const open = await call(w, 'POST', '/api/v1/auth/register', { body: body(2) });
+    assert.equal(open.status, 200);
+    assert.equal(open.json.verificationRequired, false);
+    assert.ok(open.json.token);
+    assert.equal((await call(w, 'GET', '/api/v1/auth/config')).json.emailVerification, false);
+  } finally { delete process.env.SHUELA_SKIP_VERIFICATION; }
+});

@@ -21,7 +21,7 @@ export function verifyPage(r: any, code: string): Response {
   const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex"><title>التحقق من الشهادة — مؤسسة شعلة التعليمية</title>
 <style>
-:root{--red:#A00102;--bg:#F1F2F6}*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:"Almarai","Segoe UI",Tahoma,sans-serif;background:var(--bg);color:#000;display:grid;place-items:center;padding:24px;overflow-x:hidden}
+:root{--red:#A00102;--bg:#F1F2F6}*{box-sizing:border-box}body{margin:0;min-height:100vh;font-family:"Cairo","Segoe UI",Tahoma,sans-serif;background:var(--bg);color:#000;display:grid;place-items:center;padding:24px;overflow-x:hidden}
 .glow{position:fixed;border-radius:50%;filter:blur(70px);opacity:.10;background:var(--red);pointer-events:none;animation:drift 18s ease-in-out infinite alternate}
 .g1{width:340px;height:340px;top:-90px;right:-80px}.g2{width:260px;height:260px;bottom:-70px;left:-60px;animation-duration:24s}
 @keyframes drift{to{transform:translate(30px,40px) scale(1.15)}}

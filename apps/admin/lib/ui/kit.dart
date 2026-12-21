@@ -50,7 +50,7 @@ class LoaderState<T> extends State<Loader<T>> {
   Widget build(BuildContext context) {
     if (_data == null && _loading) return ListView(padding: const EdgeInsets.all(20), children: [for (var i = 0; i < 5; i++) const Padding(padding: EdgeInsets.only(bottom: 12), child: Skeleton(height: 74, radius: 18))]);
     if (_data == null) return StateView(kind: _err is ApiException && (_err as ApiException).isOffline ? StateKind.offline : StateKind.error, message: _err.toString(), actionLabel: context.L('إعادة المحاولة', 'Retry'), onAction: reload);
-    return RefreshIndicator(onRefresh: reload, child: widget.builder(context, _data as T, reload));
+    return DotsRefresh(onRefresh: reload, child: widget.builder(context, _data as T, reload));
   }
 }
 
@@ -393,7 +393,7 @@ class PrivateImage extends StatelessWidget {
         future: AdminState.I.privateBytes(fileId),
         builder: (context, snap) {
           if (snap.hasError) return SizedBox(height: 80, child: Center(child: Text(context.L('تعذّر تحميل الصورة', 'Could not load image'))));
-          if (!snap.hasData) return SizedBox(height: height, child: const Center(child: CircularProgressIndicator()));
+          if (!snap.hasData) return SizedBox(height: height, child: const Center(child: LoadingDots()));
           return GestureDetector(
             onTap: () => showDialog(context: context, builder: (_) => Dialog.fullscreen(backgroundColor: Colors.black, child: Stack(children: [InteractiveViewer(maxScale: 6, child: Center(child: Image.memory(snap.data!))), SafeArea(child: IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded, color: Colors.white)))]))),
             child: ClipRRect(borderRadius: BorderRadius.circular(16), child: Image.memory(snap.data!, height: height, width: double.infinity, fit: BoxFit.contain)),

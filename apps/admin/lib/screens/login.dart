@@ -50,7 +50,11 @@ class _LoginScreenState extends State<LoginScreen> {
                 ])),
               )),
               const SizedBox(height: 18),
-              TextButton(onPressed: () => AdminState.I.setLang(AdminState.I.ar ? 'en' : 'ar'), child: Text(AdminState.I.ar ? 'English' : 'العربية')),
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                LanguageGlobe(lang: AdminState.I.lang, onSwitch: (l) => AdminState.I.setLang(l)),
+                const SizedBox(width: 18),
+                DayNightToggle(dark: AdminState.I.isDark, onChanged: AdminState.I.setDark),
+              ]),
             ]),
           ),
         ),

@@ -22,13 +22,13 @@ class ApiException implements Exception {
 typedef TokenProvider = Future<String?> Function();
 
 class Api {
-  Api({required this.baseUrl, required this.token, this.lang = 'ar', this.onUnauthorized, this.extraHeaders = const {}});
+  Api({required this.baseUrl, required this.token, this.lang = 'ar', this.onUnauthorized, this.extraHeaders = const {}, http.Client? client}) : _client = client ?? http.Client();
   final String baseUrl;
   final TokenProvider token;
   String lang;
   final void Function(ApiException e)? onUnauthorized;
   final Map<String, String> extraHeaders;
-  final http.Client _client = http.Client();
+  final http.Client _client;
   final Map<String, Future<dynamic>> _inflight = {};
 
   static Future<void> init() => net.installTrust();
@@ -72,10 +72,17 @@ class Api {
   }
 
   /// GETs are de-duplicated: concurrent identical requests share one network call.
+  /// The cleanup callback must return nothing: `whenComplete` waits on a returned Future, and
+  /// `Map.remove` returns this very request's future, which made every GET wait on itself.
   Future<dynamic> get(String path, {Map<String, String>? query}) {
-    final uri = Uri.parse(url(path)).replace(queryParameters: query);
+    final uri = Uri.parse(url(path)).replace(queryParameters: query?.isEmpty == true ? null : query);
     final key = uri.toString();
-    return _inflight[key] ??= _send(() async => _client.get(uri, headers: await headers())).whenComplete(() => _inflight.remove(key));
+    final existing = _inflight[key];
+    if (existing != null) return existing;
+    final f = _send(() async => _client.get(uri, headers: await headers()));
+    _inflight[key] = f;
+    f.then<void>((_) {}, onError: (_) {}).whenComplete(() { _inflight.remove(key); });
+    return f;
   }
 
   Future<dynamic> post(String path, [Object? body]) => _send(() async => _client.post(Uri.parse(url(path)), headers: await headers(), body: jsonEncode(body ?? {})));

@@ -2,6 +2,7 @@
 // every size. Shape, proportions and colour are kept exactly; only opacity may change.
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'fx.dart' show Kashida;
 
 const String _flamePathData =
     'M5555 8820 c-3 -5 1 -47 10 -92 23 -115 31 -389 16 -529 -43 -401 -232 -792 -600 -1244 -139 -170 -316 -370 -470 -530 -403 -420 -618 -686 -808 -1000 -186 -309 -277 -571 -309 -890 -13 -134 -14 -185 -5 -313 19 -247 55 -405 144 -622 109 -266 238 -453 476 -690 199 -198 473 -412 504 -393 13 8 5 42 -38 162 -76 215 -108 416 -108 686 -1 332 30 498 138 746 140 319 356 631 711 1029 137 153 467 480 484 480 16 0 6 -84 -25 -210 -49 -194 -107 -350 -240 -645 -192 -425 -216 -480 -257 -615 -67 -220 -98 -435 -98 -681 0 -388 115 -767 330 -1090 115 -172 126 -176 166 -57 71 216 189 415 360 605 77 86 224 220 435 398 171 144 377 346 485 475 310 372 442 810 394 1301 -33 333 -131 649 -288 924 -42 73 -143 224 -154 231 -21 13 -36 -21 -42 -99 -32 -369 -224 -778 -503 -1067 -107 -112 -134 -132 -147 -112 -11 18 39 245 157 712 177 707 190 786 191 1170 1 257 -2 295 -46 535 -29 164 -116 414 -208 600 -135 273 -290 492 -509 718 -109 112 -132 129 -146 107z';
@@ -82,7 +83,11 @@ class FlameLogo extends StatelessWidget {
       );
 }
 
-/// App name «شعلة» with the flame standing in for the letter ع: شـ🔥ـلـه
+/// Resting length of the tatweel on either side of the flame, as a fraction of the font size.
+const double kWordmarkConnector = 0.22;
+
+/// App name with the flame standing in for the letter ع: شـ🔥ـلـه (the logo appears once, inside
+/// the name). Matches the last frame of [AnimatedWordmark].
 class ShuelaWordmark extends StatelessWidget {
   const ShuelaWordmark({super.key, this.fontSize = 40, this.color, this.flameColor});
   final double fontSize;
@@ -102,10 +107,12 @@ class ShuelaWordmark extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Text('شـ', style: style),
+            Kashida(width: fontSize * kWordmarkConnector, style: style),
             Padding(
               padding: EdgeInsets.only(bottom: fontSize * 0.22),
               child: FlameLogo(height: fontSize * 1.15, color: flameColor),
             ),
+            Kashida(width: fontSize * kWordmarkConnector, style: style),
             Text('ـلـه', style: style),
           ],
         ),

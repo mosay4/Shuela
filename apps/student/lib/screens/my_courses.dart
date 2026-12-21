@@ -13,7 +13,7 @@ class MyCoursesScreen extends StatelessWidget {
     final app = context.app;
     final s = context.s;
     final subs = ((app.home?['subscriptions'] as List?) ?? const []).cast<Map>();
-    return RefreshIndicator(
+    return DotsRefresh(
       onRefresh: () => app.refreshHome(),
       child: CustomScrollView(physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()), slivers: [
         SliverToBoxAdapter(child: ShuelaTopBar(title: s.t('learn.title'), showBack: false)),

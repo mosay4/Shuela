@@ -34,7 +34,7 @@ class ShuelaTokens {
     this.radius = 18,
     this.borderOpacity = 0.08,
     this.shadowOpacity = 0.06,
-    this.fontFamily = 'Almarai',
+    this.fontFamily = 'Cairo',
     this.ambientEnabled = true,
     this.ambientIntensity = 1.0,
     this.ambientSpeed = 1.0,
@@ -70,7 +70,7 @@ class ShuelaTokens {
       radius: n('radius', d.radius).clamp(4, 32),
       borderOpacity: n('cardBorderOpacity', d.borderOpacity).clamp(0, 0.4),
       shadowOpacity: n('shadowOpacity', d.shadowOpacity).clamp(0, 0.4),
-      fontFamily: ['Almarai', 'IBMPlexSansArabic'].contains(t['fontFamily']) ? t['fontFamily'] as String : d.fontFamily,
+      fontFamily: d.fontFamily, // Cairo is the only bundled family (owner, 21-12)
       ambientEnabled: t['ambient.enabled'] is bool ? t['ambient.enabled'] as bool : true,
       ambientIntensity: n('ambient.intensity', 1).clamp(0, 2),
       ambientSpeed: n('ambient.speed', 1).clamp(0, 3),
