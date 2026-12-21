@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'ambient.dart';
-import 'brand.dart';
 import 'fx.dart';
 import 'motion.dart';
 import 'tokens.dart';
