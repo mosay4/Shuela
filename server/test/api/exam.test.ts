@@ -13,7 +13,7 @@ async function ready(w: World, opts: { lessons?: number } = {}) {
 }
 const watchAll = async (w: World, token: string, lessons: string[]) => { for (const l of lessons) await watch(w, token, l, 0, 600); };
 
-test('skipping to the end or repeating a part does not unlock; 79% keeps it locked; 80% of every video unlocks', async () => {
+test('skipping to the end or repeating a part does not unlock; under a quarter keeps it locked; a quarter of every video unlocks', async () => {
   const w = await world();
   const { s, co } = await ready(w);
   const [l1, l2] = co.lessons;
@@ -22,13 +22,13 @@ test('skipping to the end or repeating a part does not unlock; 79% keeps it lock
   await call(w, 'POST', '/api/v1/progress/sync', { token: s.token, body: { items: [{ lessonId: l1, ranges: [[0, 600]], position: 600, duration: 600 }] } });
   for (let i = 0; i < 5; i++) await watch(w, s.token, l2, 0, 60);
   assert.equal((await call(w, 'GET', `/api/v1/exam/${co.id}`, { token: s.token })).json.state, 'locked');
-  await watch(w, s.token, l1, 0, 600);
-  await watch(w, s.token, l2, 0, 474); // 79%
+  await watch(w, s.token, l1, 0, 150); // exactly 25%
+  await watch(w, s.token, l2, 0, 144); // 24%
   let st = await call(w, 'GET', `/api/v1/exam/${co.id}`, { token: s.token });
   assert.deepEqual([st.json.state, st.json.reason], ['locked', 'lessons']);
   const learn = await call(w, 'GET', `/api/v1/learn/${co.id}`, { token: s.token });
   assert.equal(JSON.stringify(learn.json).includes('watched_sec'), false, 'no raw numbers for students');
-  await watch(w, s.token, l2, 474, 480); // 80%
+  await watch(w, s.token, l2, 144, 150); // 25%
   st = await call(w, 'GET', `/api/v1/exam/${co.id}`, { token: s.token });
   assert.equal(st.json.state, 'ready');
 });
@@ -184,4 +184,42 @@ test('a student can never publish or reveal a result by calling admin or job rou
   const { s, co } = await ready(w);
   assert.equal((await call(w, 'POST', `/api/v1/admin/courses/${co.id}/exam/publish`, { token: s.token })).status, 401);
   assert.equal((await call(w, 'GET', `/api/v1/attempts/nonexistent/result`, { token: s.token })).status, 404);
+});
+
+test('choices keep one fixed order: true above false, then A–D as written, also for attempts that began mixed', async () => {
+  const w = await world();
+  const { s, co } = await ready(w);
+  await watchAll(w, s.token, co.lessons);
+  const at = await call(w, 'POST', `/api/v1/exam/${co.id}/start`, { token: s.token, body: { nameConfirmed: true } });
+  const fixed = (qs: any[]) => qs.every((q) => q.choices.map((c: any) => c.id).join('') === (q.kind === 'tf' ? 'tf' : 'abcd'));
+  assert.ok(fixed(at.json.questions));
+  const row = await w.db.get<any>('SELECT layout FROM exam_attempts WHERE id = ?', [at.json.id]);
+  await w.db.run('UPDATE exam_attempts SET layout = ? WHERE id = ?', [JSON.stringify(JSON.parse(row.layout).map((x: any) => ({ ...x, c: x.c.reverse() }))), at.json.id]);
+  assert.ok(fixed((await call(w, 'GET', `/api/v1/attempts/${at.json.id}`, { token: s.token })).json.questions));
+});
+
+test('the administration sees the graded exam at once and can send it now; the student never sees a time', async () => {
+  const w = await world();
+  const { s, co, a } = await ready(w);
+  await watchAll(w, s.token, co.lessons);
+  const at = await call(w, 'POST', `/api/v1/exam/${co.id}/start`, { token: s.token, body: { nameConfirmed: true } });
+  await call(w, 'POST', `/api/v1/attempts/${at.json.id}/submit`, { token: s.token, body: { answers: await answers(w, at.json.id, 22) } });
+  for (const p of [`/api/v1/exam/${co.id}`, `/api/v1/attempts/${at.json.id}/result`, `/api/v1/learn/${co.id}`]) assert.equal(JSON.stringify((await call(w, 'GET', p, { token: s.token })).json).includes('availableAt'), false, p);
+  assert.equal((await call(w, 'GET', '/api/v1/admin/badges', { token: a })).json.exams, 1);
+  assert.equal((await call(w, 'GET', '/api/v1/admin/feed', { token: a })).json[0].link, `exams/${at.json.id}`);
+  const list = (await call(w, 'GET', '/api/v1/admin/exams', { token: a })).json;
+  assert.deepEqual([list.length, list[0].correct, list[0].total, list[0].passed], [1, 22, 25, 1]);
+  const d = (await call(w, 'GET', `/api/v1/admin/exams/${at.json.id}`, { token: a })).json;
+  assert.equal(d.review.filter((q: any) => q.answer === q.correct).length, 22);
+  assert.equal((await call(w, 'POST', `/api/v1/admin/exams/${at.json.id}/release`, { token: s.token })).status, 401);
+  assert.equal((await call(w, 'GET', `/api/v1/attempts/${at.json.id}/result`, { token: s.token })).json.published, false);
+  assert.equal((await call(w, 'POST', `/api/v1/admin/exams/${at.json.id}/release`, { token: a })).json.alreadySent, false);
+  assert.equal((await call(w, 'POST', `/api/v1/admin/exams/${at.json.id}/release`, { token: a })).json.alreadySent, true);
+  const res = await call(w, 'GET', `/api/v1/attempts/${at.json.id}/result`, { token: s.token });
+  assert.equal(res.json.published, true);
+  assert.ok(res.json.certificateCode);
+  w.clock.advance(25 * HOUR); await w.app.tick(); // the automatic job finds nothing left to do
+  assert.equal((await w.db.all('SELECT 1 FROM certificates')).length, 1);
+  assert.equal((await call(w, 'GET', '/api/v1/notifications', { token: s.token })).json.items.filter((n: any) => n.kind === 'result').length, 1);
+  assert.equal((await call(w, 'GET', '/api/v1/admin/exams?status=sent', { token: a })).json.length, 1);
 });

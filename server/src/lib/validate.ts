@@ -54,10 +54,15 @@ export function password(v: unknown): string {
   return s;
 }
 
-/** Four-part name used on certificates (Arabic or Latin letters). */
+/** A name needs at least two parts (first + family); three, four and more are welcome (owner, 21-12). */
+export function nameComplete(s: string): boolean {
+  return s.trim().split(/\s+/).filter((p) => p.length >= 2).length >= 2;
+}
+
+/** Name used on certificates (Arabic or Latin letters). */
 export function fullName(v: unknown): string {
-  const s = str(v, 'fullName', { min: 5, max: 120 }).replace(/\s+/g, ' ');
-  if (s.split(' ').length < 4) throw bad('name_four_parts', 'يرجى كتابة الاسم الرباعي كما سيظهر في الشهادة');
+  const s = str(v, 'fullName', { max: 120 }).replace(/\s+/g, ' ');
+  if (!nameComplete(s)) throw bad('name_two_parts', 'اكتب اسمك الثنائي على الأقل، كما سيظهر في الشهادة');
   return s;
 }
 

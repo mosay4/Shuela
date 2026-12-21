@@ -1,8 +1,10 @@
-// Small native bridge: screen-capture protection for lesson video, device model, stable install id.
+// Small native bridge: screen-capture protection for lesson video, device model, and the two things
+// that keep a student signed in for good: the phone's permanent identity and the saved session.
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class Native {
   static const _ch = MethodChannel('shuela/native');
@@ -25,17 +27,40 @@ class Native {
     return (model: model, platform: platform);
   }
 
-  /// Random per-install identifier (never hardware identifiers). Kept in Keychain/Keystore.
-  static Future<String> fingerprint() async {
-    var id = await _store.read(key: 'device_fp');
-    if (id == null || id.length < 16) {
-      final r = Random.secure();
-      id = List.generate(32, (_) => r.nextInt(16).toRadixString(16)).join();
-      await _store.write(key: 'device_fp', value: id);
-    }
-    return id;
+  static Future<String?> _read(String key) async { try { return await _store.read(key: key); } catch (_) { return null; } }
+  static Future<void> _write(String key, String? v) async { try { v == null ? await _store.delete(key: key) : await _store.write(key: key, value: v); } catch (_) {} }
+
+  /// Who this phone is. Android: the id the system gives this app on this phone, unchanged by updates
+  /// and reinstalls. iPhone: an id in the Keychain, which also survives a reinstall.
+  /// `legacy` is the random id earlier versions used; the server swaps it once for the permanent one.
+  static Future<({String id, String? legacy})> identity() async {
+    final old = await _read('device_fp');
+    String? sys;
+    try { sys = await _ch.invokeMethod<String>('deviceId'); } catch (_) {}
+    if (sys != null && sys.length >= 8) return (id: 'android-id:$sys', legacy: old);
+    if (old != null && old.length >= 16) return (id: old, legacy: null);
+    final r = Random.secure();
+    final id = List.generate(32, (_) => r.nextInt(16).toRadixString(16)).join();
+    await _write('device_fp', id);
+    return (id: id, legacy: null);
   }
 
-  static Future<String?> readToken() => _store.read(key: 'session');
-  static Future<void> writeToken(String? t) => t == null ? _store.delete(key: 'session') : _store.write(key: 'session', value: t);
+  // The session is kept in the Keystore/Keychain, with a second copy in the app's private storage:
+  // some phones lose Keystore entries after a system update, and that must not sign the student out.
+  static const _mirror = 'session_copy';
+  static Future<String?> readToken() async {
+    final t = await _read('session');
+    if (t != null && t.isNotEmpty) return t;
+    if (defaultTargetPlatform != TargetPlatform.android) return null;
+    final copy = (await SharedPreferences.getInstance()).getString(_mirror);
+    if (copy != null) await _write('session', copy);
+    return copy;
+  }
+
+  static Future<void> writeToken(String? t) async {
+    await _write('session', t);
+    if (defaultTargetPlatform != TargetPlatform.android) return;
+    final p = await SharedPreferences.getInstance();
+    t == null ? await p.remove(_mirror) : await p.setString(_mirror, t);
+  }
 }

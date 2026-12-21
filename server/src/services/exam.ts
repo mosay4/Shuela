@@ -19,6 +19,10 @@ const HOUR = 3_600_000;
 interface VQ { id: string; kind: 'tf' | 'mcq'; text_ar: string; text_en: string; choices: { id: string; ar: string; en: string }[]; correct: string }
 interface ExamPolicy { passPct: number; resultDelayHours: number; attempts: number; tfCount: number; mcqCount: number }
 
+/** Choices always appear in their fixed place: صح above خطأ, then A B C D as the admin wrote them.
+ *  Applied when reading too, so attempts that started with a mixed order are tidy as well. */
+const fixedChoices = (q: VQ) => (q.kind === 'tf' ? [...q.choices].sort((a, b) => (a.id === 't' ? 0 : 1) - (b.id === 't' ? 0 : 1)) : q.choices);
+
 function shuffle<T>(a: T[]): T[] {
   const x = [...a];
   for (let i = x.length - 1; i > 0; i--) { const j = randomInt(i + 1); [x[i], x[j]] = [x[j], x[i]]; }
@@ -85,7 +89,7 @@ export async function examState(deps: Deps, userId: string, courseId: string) {
   const open = attempts.find((a) => a.status === 'in_progress');
   if (open) return { state: st.state === 'active' ? 'in_progress' as const : 'frozen' as const, attemptId: open.id };
   const waiting = attempts.find((a) => a.status === 'submitted' && !a.published_at);
-  if (waiting) return { state: 'awaiting_result' as const, attemptId: waiting.id, availableAt: waiting.result_available_at };
+  if (waiting) return { state: 'awaiting_result' as const, attemptId: waiting.id }; // the time stays with the administration
   const policy = attempts[0] ? parse<ExamPolicy | null>(attempts[0].policy, null) : null;
   const maxAttempts = policy?.attempts ?? (await rules(deps))['exam.attempts'];
   const failed = attempts.filter((a) => a.status === 'submitted' && a.published_at && a.passed === 0);
@@ -113,7 +117,7 @@ export async function startExam(c: Ctx, courseId: string, body: any = {}) {
   if (state.state !== 'ready' && state.state !== 'failed_can_retake') throw forbidden('exam_not_available', 'الاختبار غير متاح حاليًا', state);
   const user = await c.deps.db.get<any>('SELECT name_confirmed_at FROM users WHERE id = ?', [uid]);
   if (!user.name_confirmed_at && !v.bool(body?.nameConfirmed)) {
-    throw forbidden('name_confirmation_required', 'أكّد اسمك الرباعي قبل بدء الاختبار');
+    throw forbidden('name_confirmation_required', 'أكّد اسمك قبل بدء الاختبار');
   }
   const sub = (await subscriptionState(c.deps, uid, courseId)).sub!;
   const prior = await currentAttempts(c.deps, uid, courseId, sub.cycle);
@@ -130,7 +134,7 @@ export async function startExam(c: Ctx, courseId: string, body: any = {}) {
     policy = { passPct: r['exam.passPct'], resultDelayHours: r['exam.resultDelayHours'], attempts: r['exam.attempts'], tfCount: r['exam.tfCount'], mcqCount: r['exam.mcqCount'] };
     versionId = ver.id;
     const qs: VQ[] = parse(ver.questions, []);
-    layout = shuffle(qs).map((q) => ({ q: q.id, c: shuffle(q.choices.map((ch) => ch.id)) }));
+    layout = shuffle(qs).map((q) => ({ q: q.id, c: fixedChoices(q).map((ch) => ch.id) }));
   }
   const id = newId();
   try {
@@ -157,9 +161,9 @@ export async function attemptView(deps: Deps, id: string, userId: string) {
   const ver = await deps.db.get<any>('SELECT questions FROM exam_versions WHERE id = ?', [a.exam_version_id]);
   const byId = new Map(parse<VQ[]>(ver.questions, []).map((q) => [q.id, q]));
   const layout = parse<{ q: string; c: string[] }[]>(a.layout, []);
-  const questions = layout.map(({ q, c }) => {
+  const questions = layout.map(({ q }) => {
     const src = byId.get(q)!;
-    return { id: q, kind: src.kind, text: { ar: src.text_ar, en: src.text_en }, choices: c.map((cid) => { const ch = src.choices.find((x) => x.id === cid)!; return { id: cid, ar: ch.ar, en: ch.en }; }) };
+    return { id: q, kind: src.kind, text: { ar: src.text_ar, en: src.text_en }, choices: fixedChoices(src).map((ch) => ({ id: ch.id, ar: ch.ar, en: ch.en })) };
   });
   return { id: a.id, courseId: a.course_id, attemptNo: a.attempt_no, status: a.status, answers: parse(a.answers, {}), questions, total: questions.length };
 }
@@ -212,6 +216,10 @@ export async function submit(c: Ctx, id: string, body: any) {
       params: [newId(), 'publish_result', `result:${id}`, availableAt, JSON.stringify({ attemptId: id }), now, id, now] },
     auditStmt(c, 'exam.submit', 'attempt', id),
   ]);
+  if (res[0].changes) {
+    const who = await c.deps.db.get<any>('SELECT u.full_name AS name, co.title_ar AS course FROM users u, courses co WHERE u.id = ? AND co.id = ?', [a.user_id, a.course_id]);
+    await notifyAdmins(c.deps, 'exam', 'اختبار جديد بانتظار الإرسال', `${who?.name ?? ''} — ${who?.course ?? ''}: ${g.passed ? 'ناجح' : 'لم يجتز'} ${Math.round(g.scorePct)}%`, `exams/${id}`);
+  }
   return { ok: true, alreadySubmitted: res[0].changes === 0 };
 }
 
@@ -229,10 +237,54 @@ export async function publishResult(deps: Deps, attemptId: string) {
   if (a.passed) await notifyAdmins(deps, 'certificate', 'شهادة جديدة', course?.title_ar ?? '', `students/${a.user_id}`);
 }
 
+/** Every question of an attempt with the student's answer next to the right one. */
+function reviewOf(a: any, questions: VQ[]) {
+  const qs = new Map(questions.map((q) => [q.id, q]));
+  const answers = parse<Record<string, string>>(a.answers, {});
+  return parse<{ q: string }[]>(a.layout, []).map(({ q }) => {
+    const src = qs.get(q)!;
+    return { id: q, kind: src.kind, text: { ar: src.text_ar, en: src.text_en }, choices: fixedChoices(src).map((ch) => ({ id: ch.id, ar: ch.ar, en: ch.en })), answer: answers[q] ?? null, correct: src.correct };
+  });
+}
+
+// ── Admin: submitted exams and when each result goes out ──
+
+const ATTEMPT_COLS = `a.id, a.attempt_no AS attemptNo, a.correct_count AS correct, json_array_length(a.layout) AS total, a.score_pct AS scorePct, a.passed, a.submitted_at AS submittedAt,
+  a.result_available_at AS availableAt, a.published_at AS publishedAt, a.released_by AS releasedBy, u.id AS userId, u.full_name AS name, u.public_id AS publicId, co.id AS courseId, co.title_ar AS course`;
+
+export async function listAttempts(c: Ctx) {
+  const done = c.url.searchParams.get('status') === 'sent';
+  const course = c.url.searchParams.get('courseId') ?? '';
+  return c.deps.db.all(`SELECT ${ATTEMPT_COLS} FROM exam_attempts a JOIN users u ON u.id = a.user_id JOIN courses co ON co.id = a.course_id
+    WHERE a.status = 'submitted' AND a.published_at IS ${done ? 'NOT NULL' : 'NULL'} AND (? = '' OR a.course_id = ?) ORDER BY a.submitted_at ${done ? 'DESC' : 'ASC'} LIMIT 200`, [course, course]);
+}
+
+export async function attemptForAdmin(c: Ctx, id: string) {
+  const a = await c.deps.db.get<any>(`SELECT ${ATTEMPT_COLS}, a.answers, a.layout, a.exam_version_id, a.policy FROM exam_attempts a JOIN users u ON u.id = a.user_id JOIN courses co ON co.id = a.course_id WHERE a.id = ? AND a.status = 'submitted'`, [id]);
+  if (!a) throw notFound('attempt_not_found');
+  const ver = await c.deps.db.get<any>('SELECT questions FROM exam_versions WHERE id = ?', [a.exam_version_id]);
+  const { answers, layout, exam_version_id, policy, ...view } = a;
+  const p = parse<ExamPolicy>(policy, null as any);
+  return { ...view, passed: !!a.passed, passPct: p.passPct, delayHours: p.resultDelayHours, serverTime: c.deps.clock.now(), review: reviewOf(a, parse<VQ[]>(ver.questions, [])) };
+}
+
+/** Sends one result now instead of waiting. Leaving it alone keeps the automatic time. */
+export async function releaseNow(c: Ctx, id: string) {
+  const now = c.deps.clock.now();
+  const r = await c.deps.db.run("UPDATE exam_attempts SET result_available_at = ?, released_by = ? WHERE id = ? AND status = 'submitted' AND published_at IS NULL", [now, c.admin!.id, id]);
+  if (!r.changes) {
+    if (!(await c.deps.db.get("SELECT 1 FROM exam_attempts WHERE id = ? AND status = 'submitted'", [id]))) throw notFound('attempt_not_found');
+    return { ok: true, alreadySent: true };
+  }
+  await publishResult(c.deps, id);
+  await c.deps.db.batch([auditStmt(c, 'exam.release_now', 'attempt', id)]);
+  return { ok: true, alreadySent: false };
+}
+
 /** Student-facing result; returns nothing until published (no early leak via status or certificate). */
 export async function resultView(c: Ctx, id: string) {
   const a = await loadOwnAttempt(c, id);
-  if (!a.published_at) return { published: false, availableAt: a.status === 'submitted' ? a.result_available_at : null };
+  if (!a.published_at) return { published: false };
   const policy = parse<ExamPolicy>(a.policy, null as any);
   const base = { published: true, attemptNo: a.attempt_no, correct: a.correct_count, total: parse<any[]>(a.layout, []).length, scorePct: a.score_pct, passed: !!a.passed };
   if (a.passed) {
@@ -245,12 +297,7 @@ export async function resultView(c: Ctx, id: string) {
   let review: any[] | null = null;
   if (!finalFail) {
     const ver = await c.deps.db.get<any>('SELECT questions FROM exam_versions WHERE id = ?', [a.exam_version_id]);
-    const qs = new Map(parse<VQ[]>(ver.questions, []).map((q) => [q.id, q]));
-    const answers = parse<Record<string, string>>(a.answers, {});
-    review = parse<{ q: string; c: string[] }[]>(a.layout, []).map(({ q, c: order }) => {
-      const src = qs.get(q)!;
-      return { id: q, kind: src.kind, text: { ar: src.text_ar, en: src.text_en }, choices: order.map((cid) => { const ch = src.choices.find((x) => x.id === cid)!; return { id: cid, ar: ch.ar, en: ch.en }; }), answer: answers[q] ?? null, correct: src.correct };
-    });
+    review = reviewOf(a, parse<VQ[]>(ver.questions, []));
   }
   return { ...base, finalFail, canRetake: state.state === 'failed_can_retake', review };
 }

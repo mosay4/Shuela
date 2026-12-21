@@ -9,7 +9,7 @@ const cat = loadCatalog(resolve(dirname(fileURLToPath(import.meta.url)), '../../
 test('catalog defaults follow the spec', () => {
   const r = effectiveRules(cat, {});
   assert.equal(r['subscription.defaultDays'], 30);
-  assert.equal(r['completion.thresholdPct'], 80);
+  assert.equal(r['completion.thresholdPct'], 25);
   assert.equal(r['exam.passPct'], 70);
   assert.equal(r['exam.tfCount'] + r['exam.mcqCount'], 25);
   assert.equal(r['exam.resultDelayHours'], 24);

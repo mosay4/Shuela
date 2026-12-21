@@ -70,10 +70,14 @@ test('codes are single use and lock after too many attempts', async () => {
   assert.equal(r.json.error.code, 'code_locked');
 });
 
-test('registration validates the four-part name, password, terms and duplicates', async () => {
+test('registration needs a name of two parts or more, password, terms and duplicates', async () => {
   const w = await world();
   const base = { fullName: 'أحمد محمد علي صالح', email: 'x@example.com', whatsapp: '777123456', countryCode: '+967', password: 'Passw0rd1', acceptTerms: true, device: device(50) };
-  assert.equal((await call(w, 'POST', '/api/v1/auth/register', { body: { ...base, fullName: 'أحمد محمد' } })).json.error.code, 'name_four_parts');
+  assert.equal((await call(w, 'POST', '/api/v1/auth/register', { body: { ...base, fullName: 'أحمد' } })).json.error.code, 'name_two_parts');
+  assert.equal((await call(w, 'POST', '/api/v1/auth/register', { body: { ...base, fullName: 'محمد أ' } })).json.error.code, 'name_two_parts');
+  const two = await call(w, 'POST', '/api/v1/auth/register', { body: { ...base, fullName: 'خالد سعيد', email: 'two@example.com', device: device(52) } });
+  assert.equal(two.status, 200);
+  assert.equal((await call(w, 'GET', '/api/v1/me/home', { token: two.json.token })).json.me.profileIncomplete, false);
   assert.equal((await call(w, 'POST', '/api/v1/auth/register', { body: { ...base, password: 'short' } })).json.error.code, 'field_too_short');
   assert.equal((await call(w, 'POST', '/api/v1/auth/register', { body: { ...base, acceptTerms: false } })).json.error.code, 'terms_required');
   assert.equal((await call(w, 'POST', '/api/v1/auth/register', { body: base })).status, 200);
@@ -120,4 +124,68 @@ test('pre-launch test mode opens accounts without verification even when mail is
     assert.ok(open.json.token);
     assert.equal((await call(w, 'GET', '/api/v1/auth/config')).json.emailVerification, false);
   } finally { delete process.env.SHUELA_SKIP_VERIFICATION; }
+});
+
+const loginOn = (w: any, s: any, d: any) => call(w, 'POST', '/api/v1/auth/login', { body: { email: s.email, password: 'Passw0rd!x', device: d } });
+
+test('phone-to-phone transfer: the old phone approves, the new one is signed in by itself, the administration sees nothing', async () => {
+  const w = await world();
+  const a = await admin(w);
+  const s = await student(w, 60);
+  const conflict = await loginOn(w, s, device(61));
+  assert.equal(conflict.json.error.code, 'device_conflict');
+  const ticket = conflict.json.error.details.ticket;
+  assert.equal((await call(w, 'POST', '/api/v1/auth/transfer/status', { body: { ticket } })).json.status, 'none');
+  const r1 = await call(w, 'POST', '/api/v1/auth/transfer', { body: { ticket } });
+  const r2 = await call(w, 'POST', '/api/v1/auth/transfer', { body: { ticket } });
+  assert.equal(r1.json.requestId, r2.json.requestId, 'repeating refreshes the same request');
+  assert.equal((await call(w, 'GET', '/api/v1/admin/requests/devices', { token: a })).json.length, 0);
+  assert.equal((await call(w, 'GET', '/api/v1/admin/badges', { token: a })).json.requests, 0);
+  const mine = await call(w, 'GET', '/api/v1/me/transfer', { token: s.token });
+  assert.deepEqual([mine.json.request.newModel, mine.json.request.currentModel], ['Phone 61', 'Phone 60']);
+  const other = await student(w, 62);
+  assert.equal((await call(w, 'POST', `/api/v1/me/transfer/${r1.json.requestId}`, { token: other.token, body: { approve: true } })).status, 404, 'only its owner decides');
+  assert.equal((await call(w, 'POST', '/api/v1/auth/transfer/status', { body: { ticket } })).json.status, 'pending');
+  assert.equal((await call(w, 'POST', `/api/v1/me/transfer/${r1.json.requestId}`, { token: s.token, body: { approve: true } })).status, 200);
+  assert.equal((await call(w, 'GET', '/api/v1/me/home', { token: s.token })).json.error.code, 'session_device_moved');
+  const st = await call(w, 'POST', '/api/v1/auth/transfer/status', { body: { ticket } });
+  assert.equal(st.json.status, 'approved');
+  assert.equal((await call(w, 'GET', '/api/v1/me/home', { token: st.json.token })).status, 200);
+  const back = await loginOn(w, s, device(60));
+  assert.equal(back.json.error.code, 'device_conflict', 'the old phone can no longer sign in');
+});
+
+test('a rejected transfer keeps the old phone; an old ticket cannot sign in after the account moves on; lost phone reaches the administration', async () => {
+  const w = await world();
+  const a = await admin(w);
+  const s = await student(w, 63);
+  const ticket = (await loginOn(w, s, device(64))).json.error.details.ticket;
+  const r = await call(w, 'POST', '/api/v1/auth/transfer', { body: { ticket } });
+  await call(w, 'POST', `/api/v1/me/transfer/${r.json.requestId}`, { token: s.token, body: { approve: false } });
+  assert.equal((await call(w, 'POST', '/api/v1/auth/transfer/status', { body: { ticket } })).json.status, 'rejected');
+  assert.equal((await call(w, 'GET', '/api/v1/me/home', { token: s.token })).status, 200);
+  await call(w, 'POST', '/api/v1/auth/transfer', { body: { ticket } });
+  const esc = await call(w, 'POST', '/api/v1/auth/device-request', { body: { ticket, reason: 'ضاع هاتفي القديم' } });
+  assert.equal(esc.status, 200);
+  const list = (await call(w, 'GET', '/api/v1/admin/requests/devices', { token: a })).json;
+  assert.equal(list.length, 1);
+  await call(w, 'POST', `/api/v1/admin/requests/devices/${list[0].id}`, { token: a, body: { approve: true } });
+  const st = await call(w, 'POST', '/api/v1/auth/transfer/status', { body: { ticket } });
+  assert.ok(st.json.token, 'approval by the administration also signs the new phone in');
+  await call(w, 'POST', `/api/v1/admin/students/${s.id}/unbind-device`, { token: a });
+  assert.equal((await loginOn(w, s, device(65))).status, 200);
+  assert.equal((await call(w, 'POST', '/api/v1/auth/transfer/status', { body: { ticket } })).json.status, 'none');
+});
+
+test('the same phone is recognised after an update and after a reinstall', async () => {
+  const w = await world();
+  const s = await student(w, 66); // old app version: random fingerprint
+  const perm = { fingerprint: 'android:permanent-id-0066', model: 'Galaxy A54', platform: 'android' };
+  assert.equal((await call(w, 'POST', '/api/v1/me/device', { token: s.token, body: { device: { ...perm, legacyFingerprint: 'someone-elses-old-id' } } })).status, 200);
+  assert.equal((await loginOn(w, s, perm)).json.error.code, 'device_conflict', 'an unknown old id proves nothing');
+  await call(w, 'POST', '/api/v1/me/device', { token: s.token, body: { device: { ...perm, legacyFingerprint: device(66).fingerprint } } });
+  assert.equal((await call(w, 'GET', '/api/v1/me/home', { token: s.token })).status, 200, 'the session stays');
+  assert.equal((await loginOn(w, s, perm)).status, 200, 'reinstall: only the permanent id is left');
+  w.clock.advance(400 * 24 * 3_600_000);
+  assert.equal((await call(w, 'GET', '/api/v1/me/home', { token: s.token })).status, 200, 'sessions do not expire with time');
 });

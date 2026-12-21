@@ -40,7 +40,7 @@ export function loadCatalog(path: string): Catalog {
 }
 
 const HEX = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-const HOME_SECTIONS = ['home.banners', 'home.categories', 'home.courses', 'home.farouq'];
+const HOME_SECTIONS = ['home.banners', 'home.courses', 'home.farouq'];
 
 /** Rejects anything outside the catalog bounds, broken destinations, or removal of required exits. */
 export function validateDoc(cat: Catalog, doc: ConfigDoc): string[] {

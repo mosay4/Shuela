@@ -1,5 +1,6 @@
 // Courses: list → editor tabs (details & prices & publishing, content with sections/lessons/videos/
 // attachments and drag-to-reorder, exam bank, reviews, learner count adjustments).
+import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:shuela_ui/shuela_ui.dart';
@@ -48,7 +49,8 @@ class _CoursesScreenState extends State<CoursesScreen> {
                     child: Opacity(opacity: deleted ? 0.5 : 1, child: GlassCard(
                       onTap: () async { await go(context, CourseEditor(courseId: c['id'] as String)); reload(); },
                       padding: const EdgeInsets.all(12),
-                      child: Row(children: [
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                       Row(children: [
                         ClipRRect(borderRadius: BorderRadius.circular(14), child: Container(width: 96, height: 64, color: context.cs.primary.withValues(alpha: 0.1), child: c['cover'] != null ? Image.network(AdminState.I.media(c['cover'] as String), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()) : const Center(child: FlameLogo(height: 30)))),
                         const SizedBox(width: 12),
                         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -57,6 +59,25 @@ class _CoursesScreenState extends State<CoursesScreen> {
                           Text('${c['lessons']} ${context.L('درس', 'lessons')} • ${c['activeSubs']} ${context.L('مشترك نشط', 'active')} • ${c['beneficiaries']} ${context.L('مستفيد', 'learners')}', style: TextStyle(color: context.pal.muted, fontSize: 12.5)),
                         ])),
                         StatusChip(deleted ? 'cancelled' : c['status'] as String),
+                       ]),
+                       const SizedBox(height: 10),
+                       // Reviews of this course, one tap away (owner, 21-12).
+                       Pressable(
+                         radius: 12,
+                         onTap: () async { await go(context, CourseEditor(courseId: c['id'] as String, initialTab: 3)); reload(); },
+                         child: Container(
+                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                           decoration: BoxDecoration(color: context.cs.primary.withValues(alpha: 0.07), borderRadius: BorderRadius.circular(12)),
+                           child: Row(children: [
+                             Icon(Icons.reviews_outlined, size: 19, color: context.cs.primary),
+                             const SizedBox(width: 8),
+                             Expanded(child: Text('${context.L('التقييمات', 'Reviews')} (${c['reviews'] ?? 0})', style: const TextStyle(fontWeight: FontWeight.w700))),
+                             if (c['rating'] != null) ...[Icon(Icons.star_rounded, size: 19, color: context.cs.primary), const SizedBox(width: 3), Text('${c['rating']}', style: const TextStyle(fontWeight: FontWeight.w800))],
+                             const SizedBox(width: 6),
+                             Icon(Icons.chevron_right_rounded, size: 20, color: context.pal.muted),
+                           ]),
+                         ),
+                       ),
                       ]),
                     )),
                   ));
@@ -70,27 +91,30 @@ class _CoursesScreenState extends State<CoursesScreen> {
 List<FieldSpec> _courseFields(BuildContext context, List cats, List instructors) => [
       FieldSpec('titleAr', context.L('العنوان بالعربية', 'Title (Arabic)'), required: true),
       FieldSpec('titleEn', context.L('العنوان بالإنجليزية', 'Title (English)')),
-      FieldSpec('summaryAr', context.L('النبذة بالعربية', 'Summary (Arabic)'), kind: FieldKind.multiline),
-      FieldSpec('summaryEn', context.L('النبذة بالإنجليزية', 'Summary (English)'), kind: FieldKind.multiline),
+      FieldSpec('cover', context.L('صورة الدورة (تظهر في المربع وصفحة التفاصيل)', 'Course picture (card and details)'), kind: FieldKind.image, uploadKind: 'cover'),
+      FieldSpec('cardAr', context.L('وصف قصير تحت الصورة في الرئيسية', 'Short text under the picture (home)'), kind: FieldKind.multiline, hint: context.L('سطر أو سطران', 'One or two lines')),
+      FieldSpec('cardEn', context.L('الوصف القصير بالإنجليزية', 'Short text (English)'), kind: FieldKind.multiline),
+      FieldSpec('summaryAr', context.L('الوصف الكامل في صفحة التفاصيل', 'Full description (details page)'), kind: FieldKind.multiline),
+      FieldSpec('summaryEn', context.L('الوصف الكامل بالإنجليزية', 'Full description (English)'), kind: FieldKind.multiline),
       FieldSpec('level', context.L('المستوى', 'Level'), kind: FieldKind.select, options: {'beginner': context.L('مبتدئ', 'Beginner'), 'intermediate': context.L('متوسط', 'Intermediate'), 'advanced': context.L('متقدم', 'Advanced')}),
       if (cats.isNotEmpty) FieldSpec('categoryId', context.L('التصنيف', 'Category'), kind: FieldKind.select, options: {for (final c in cats) c['id'] as String: c['nameAr'] as String? ?? c['name_ar'] as String? ?? ''}),
       if (instructors.isNotEmpty) FieldSpec('instructorId', context.L('المدرب', 'Instructor'), kind: FieldKind.select, options: {for (final c in instructors) c['id'] as String: c['nameAr'] as String? ?? ''}),
       FieldSpec('durationDays', context.L('مدة الاشتراك بالأيام (فارغ = الافتراضي)', 'Subscription days (empty = default)'), kind: FieldKind.number),
       FieldSpec('outcomes', context.L('ماذا سيتعلم (سطر لكل نقطة)', 'Outcomes (one per line)'), kind: FieldKind.list),
       FieldSpec('features', context.L('مزايا الاشتراك (سطر لكل ميزة)', 'Features (one per line)'), kind: FieldKind.list),
-      FieldSpec('cover', context.L('صورة الغلاف', 'Cover image'), kind: FieldKind.image, uploadKind: 'cover'),
       FieldSpec('icon', context.L('أيقونة الدورة', 'Course icon'), kind: FieldKind.image, uploadKind: 'thumb'),
     ];
 
 class CourseEditor extends StatefulWidget {
-  const CourseEditor({super.key, required this.courseId});
+  const CourseEditor({super.key, required this.courseId, this.initialTab = 0});
   final String courseId;
+  final int initialTab;
   @override
   State<CourseEditor> createState() => _CourseEditorState();
 }
 
 class _CourseEditorState extends State<CourseEditor> with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 4, vsync: this);
+  late final TabController _tabs = TabController(length: 4, vsync: this, initialIndex: widget.initialTab);
   Map<String, dynamic>? _c;
   Object? _err;
 
@@ -138,25 +162,34 @@ class _DetailsTab extends StatelessWidget {
     final cats = (await _api.get('/api/v1/admin/categories')) as List;
     final ins = (await _api.get('/api/v1/admin/instructors')) as List;
     if (!context.mounted) return;
-    final ok = await showFormSheet(context, title: context.L('تعديل الدورة', 'Edit course'), fields: _courseFields(context, cats, ins), initial: c, onSave: (v) => _api.put('/api/v1/admin/courses/${c['id']}', v));
+    final ok = await showFormSheet(context, title: context.L('تعديل الدورة', 'Edit course'), fields: _courseFields(context, cats, ins), initial: c, onSave: (v) {
+      // Lines left as they were keep their English text.
+      for (final k in ['outcomes', 'features']) {
+        final old = {for (final e in (c[k] as List?) ?? const []) if (e is Map) e['ar']: e};
+        v[k] = [for (final e in (v[k] as List?) ?? const []) old[e] ?? e];
+      }
+      return _api.put('/api/v1/admin/courses/${c['id']}', v);
+    });
     if (ok) reload();
   }
 
   Future<void> _prices(BuildContext context) async {
     final prices = ((c['prices'] as List?) ?? const []).cast<Map>();
     Map? p(String cur) { for (final x in prices) { if (x['currency'] == cur) return x; } return null; }
-    final init = <String, dynamic>{};
-    for (final cur in ['YER', 'SAR', 'USD']) {
+    final names = {'USD': context.L('دولار \$', 'US dollar'), 'SAR': context.L('ريال سعودي', 'Saudi riyal'), 'YER': context.L('ريال يمني', 'Yemeni rial')};
+    final init = <String, dynamic>{'displayCurrency': c['displayCurrency'] ?? (p('USD') != null || prices.isEmpty ? 'USD' : prices.first['currency'])};
+    for (final cur in names.keys) {
       init['$cur.price'] = p(cur)?['price']; init['$cur.compare'] = p(cur)?['compare']; init['$cur.renew'] = p(cur)?['renew'];
     }
     final ok = await showFormSheet(context, title: context.L('الأسعار (اترك العملة فارغة لإخفائها)', 'Prices (leave a currency empty to hide it)'), initial: init, fields: [
-      for (final cur in ['YER', 'SAR', 'USD']) ...[
-        FieldSpec('$cur.price', '${context.L('السعر', 'Price')} $cur', kind: FieldKind.money),
-        FieldSpec('$cur.compare', '${context.L('السعر قبل الخصم', 'Before discount')} $cur', kind: FieldKind.money),
-        FieldSpec('$cur.renew', '${context.L('سعر التجديد', 'Renewal price')} $cur', kind: FieldKind.money),
+      FieldSpec('displayCurrency', context.L('العملة التي تظهر بجانب السعر للطالب', 'Currency shown to students'), kind: FieldKind.select, options: names),
+      for (final cur in names.keys) ...[
+        FieldSpec('$cur.price', '${context.L('السعر', 'Price')} — ${names[cur]}', kind: FieldKind.money),
+        FieldSpec('$cur.compare', '${context.L('السعر قبل الخصم', 'Before discount')} — ${names[cur]}', kind: FieldKind.money),
+        FieldSpec('$cur.renew', '${context.L('سعر التجديد', 'Renewal price')} — ${names[cur]}', kind: FieldKind.money),
       ],
-    ], onSave: (v) => _api.put('/api/v1/admin/courses/${c['id']}/prices', {'prices': [
-      for (final cur in ['YER', 'SAR', 'USD']) if (v['$cur.price'] != null) {'currency': cur, 'price': v['$cur.price'], 'compare': v['$cur.compare'], 'renew': v['$cur.renew'] ?? v['$cur.price']},
+    ], onSave: (v) => _api.put('/api/v1/admin/courses/${c['id']}/prices', {'displayCurrency': v['displayCurrency'], 'prices': [
+      for (final cur in names.keys) if (v['$cur.price'] != null) {'currency': cur, 'price': v['$cur.price'], 'compare': v['$cur.compare'], 'renew': v['$cur.renew'] ?? v['$cur.price']},
     ]}));
     if (ok) reload();
   }
@@ -197,7 +230,7 @@ class _DetailsTab extends StatelessWidget {
         Text(context.L('الأسعار', 'Prices'), style: context.tt.titleMedium),
         const SizedBox(height: 8),
         if (prices.isEmpty) Text(context.L('لم تُحدد أسعار بعد — مطلوبة قبل النشر', 'No prices yet — required before publishing'), style: TextStyle(color: context.pal.notice)),
-        for (final p in prices) Row2(p['currency'] as String, '${money(p['price'] as int, p['currency'] as String, ar: true)}${p['compare'] != null ? '  (${context.L('قبل الخصم', 'was')} ${money(p['compare'] as int, p['currency'] as String, ar: true)})' : ''}  •  ${context.L('تجديد', 'renew')} ${money(p['renew'] as int, p['currency'] as String, ar: true)}'),
+        for (final p in prices) Row2('${p['currency']}${p['currency'] == c['displayCurrency'] ? ' — ${context.L('الظاهرة', 'shown')}' : ''}', '${money(p['price'] as int, p['currency'] as String, ar: true)}${p['compare'] != null ? '  (${context.L('قبل الخصم', 'was')} ${money(p['compare'] as int, p['currency'] as String, ar: true)})' : ''}  •  ${context.L('تجديد', 'renew')} ${money(p['renew'] as int, p['currency'] as String, ar: true)}'),
         const SizedBox(height: 10),
         SoftButton(label: context.L('تعديل الأسعار', 'Edit prices'), leading: const Icon(Icons.sell_outlined), height: 48, onPressed: () => _prices(context)),
       ])),
@@ -253,12 +286,14 @@ class _ContentTab extends StatelessWidget {
     final ok = await showFormSheet(context, title: l == null ? context.L('درس جديد', 'New lesson') : context.L('تعديل الدرس', 'Edit lesson'), initial: {...?l?.cast<String, dynamic>(), 'sectionId': sectionId}, fields: [
       FieldSpec('titleAr', context.L('العنوان بالعربية', 'Title (Arabic)'), required: true),
       FieldSpec('titleEn', context.L('العنوان بالإنجليزية', 'Title (English)')),
-      FieldSpec('descriptionAr', context.L('الوصف بالعربية', 'Description (Arabic)'), kind: FieldKind.multiline),
-      FieldSpec('descriptionEn', context.L('الوصف بالإنجليزية', 'Description (English)'), kind: FieldKind.multiline),
+      FieldSpec('thumb', context.L('صورة الدرس (تظهر بجانبه في القائمة)', 'Lesson picture (beside it in the list)'), kind: FieldKind.image, uploadKind: 'thumb'),
+      FieldSpec('shortAr', context.L('شرح مختصر عن الدرس', 'Short text'), kind: FieldKind.multiline, hint: context.L('سطر واحد يظهر تحت العنوان', 'One line under the title')),
+      FieldSpec('shortEn', context.L('الشرح المختصر بالإنجليزية', 'Short text (English)'), kind: FieldKind.multiline),
+      FieldSpec('descriptionAr', context.L('التفاصيل الكاملة (تظهر عند «عرض المزيد»)', 'Full details (“Show more”)'), kind: FieldKind.multiline),
+      FieldSpec('descriptionEn', context.L('التفاصيل الكاملة بالإنجليزية', 'Full details (English)'), kind: FieldKind.multiline),
       FieldSpec('durationSec', context.L('المدة بالثواني (تُحدّث تلقائيًا عند رفع الفيديو إن أمكن)', 'Duration in seconds'), kind: FieldKind.number),
       FieldSpec('isRequired', context.L('مطلوب لفتح الاختبار', 'Required for the exam'), kind: FieldKind.toggle),
       FieldSpec('transcript', context.L('النص المفرغ للدرس [mm:ss] — يستخدمه فاروق', 'Transcript [mm:ss] — used by Farouq'), kind: FieldKind.multiline),
-      FieldSpec('thumb', context.L('صورة مصغّرة', 'Thumbnail'), kind: FieldKind.image, uploadKind: 'thumb'),
     ], onSave: (v) async {
       v['isRequired'] = v['isRequired'] == true || v['isRequired'] == 1;
       if (l == null) { await _api.post('/api/v1/admin/courses/$_id/lessons', v); } else { await _api.put('/api/v1/admin/courses/$_id/lessons/${l['id']}', v); }
@@ -331,9 +366,12 @@ class _SectionCard extends StatelessWidget {
                 decoration: BoxDecoration(color: context.pal.field.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(14)),
                 child: ListTile(
                   contentPadding: const EdgeInsetsDirectional.only(start: 4, end: 8),
-                  leading: ReorderableDragStartListener(index: j, child: const Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_handle_rounded))),
+                  leading: Row(mainAxisSize: MainAxisSize.min, children: [
+                    ReorderableDragStartListener(index: j, child: const Padding(padding: EdgeInsets.all(6), child: Icon(Icons.drag_handle_rounded))),
+                    ClipRRect(borderRadius: BorderRadius.circular(9), child: Container(width: 52, height: 38, color: context.cs.primary.withValues(alpha: 0.1), child: lessons[j]['thumb'] == null ? Icon(Icons.image_outlined, size: 19, color: context.pal.muted) : Image.network(AdminState.I.media(lessons[j]['thumb'] as String), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()))),
+                  ]),
                   title: Text(lessons[j]['titleAr'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: Text('${clock((lessons[j]['durationSec'] as int?) ?? 0)} • ${lessons[j]['videoKind'] == 'none' || lessons[j]['videoRef'] == null ? context.L('بدون فيديو', 'no video') : context.L('فيديو ✓', 'video ✓')} • ${context.L('نص', 'transcript')} ${lessons[j]['transcriptChars'] ?? 0} • ${lessons[j]['learners'] ?? 0} ${context.L('متعلّم', 'learners')}'),
+                  subtitle: Text('${clock((lessons[j]['durationSec'] as int?) ?? 0)} • ${lessons[j]['videoKind'] == 'none' || lessons[j]['videoRef'] == null ? context.L('بدون فيديو', 'no video') : context.L('فيه فيديو', 'has video')} • ${context.L('نص', 'transcript')} ${lessons[j]['transcriptChars'] ?? 0} • ${lessons[j]['learners'] ?? 0} ${context.L('متعلّم', 'learners')}'),
                   trailing: PopupMenuButton<String>(
                     onSelected: (v) async {
                       final l = lessons[j];
@@ -341,7 +379,7 @@ class _SectionCard extends StatelessWidget {
                         case 'edit': onEditLesson(l);
                         case 'video': await uploadVideo(context, l); reload();
                         case 'url': await setVideoUrl(context, l); reload();
-                        case 'attach': await addAttachment(context, l); reload();
+                        case 'attach': await showGlassSheet<void>(context, builder: (_) => _AttachmentsSheet(lessonId: l['id'] as String, title: l['titleAr'] as String? ?? '', courseId: courseId)); reload();
                         case 'delete':
                           final ok = await confirmDialog(context, title: context.L('حذف الدرس', 'Delete lesson'), message: context.L('يُخفى الدرس عن الطلاب. يبقى تقدمهم محفوظًا.', 'Hidden from students; progress kept.'), confirm: context.L('حذف', 'Delete'), cancel: context.L('إلغاء', 'Cancel'));
                           if (ok) { try { await _api.post('/api/v1/admin/lessons/${l['id']}/delete'); reload(); } catch (e) { if (context.mounted) showErr(context, e); } }
@@ -351,7 +389,7 @@ class _SectionCard extends StatelessWidget {
                       PopupMenuItem(value: 'edit', child: Text(context.L('تعديل البيانات والنص', 'Edit details & transcript'))),
                       PopupMenuItem(value: 'video', child: Text(context.L('رفع فيديو', 'Upload video'))),
                       PopupMenuItem(value: 'url', child: Text(context.L('رابط فيديو خارجي', 'External video URL'))),
-                      PopupMenuItem(value: 'attach', child: Text(context.L('إضافة مرفق', 'Add attachment'))),
+                      PopupMenuItem(value: 'attach', child: Text('${context.L('المراجع والملفات', 'Files')} (${[for (final a in (lessons[j]['attachments'] as List?) ?? const []) if (a['deletedAt'] == null) a].length})')),
                       PopupMenuItem(value: 'delete', child: Text(context.L('حذف', 'Delete'))),
                     ],
                   ),
@@ -434,26 +472,182 @@ Future<void> addAttachment(BuildContext context, Map l) async {
   } catch (e) { if (context.mounted) showErr(context, e); }
 }
 
+/// Files of one lesson: add, allow or stop downloading, delete.
+class _AttachmentsSheet extends StatefulWidget {
+  const _AttachmentsSheet({required this.lessonId, required this.title, required this.courseId});
+  final String lessonId, title, courseId;
+  @override
+  State<_AttachmentsSheet> createState() => _AttachmentsSheetState();
+}
+
+class _AttachmentsSheetState extends State<_AttachmentsSheet> {
+  List<Map>? _items;
+
+  @override
+  void initState() { super.initState(); _load(); }
+
+  Future<void> _load() async {
+    try {
+      final c = await _api.get('/api/v1/admin/courses/${widget.courseId}');
+      final all = [for (final s in (c['sections'] as List).cast<Map>()) ...(s['lessons'] as List).cast<Map>()];
+      final l = all.firstWhere((x) => x['id'] == widget.lessonId);
+      if (mounted) setState(() => _items = (l['attachments'] as List).cast<Map>().where((a) => a['deletedAt'] == null).toList());
+    } catch (e) { if (mounted) { showErr(context, e); setState(() => _items ??= const []); } }
+  }
+
+  Future<void> _run(Future<void> Function() f) async {
+    try { await f(); } catch (e) { if (mounted) showErr(context, e); }
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _items;
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(context.L('المراجع والملفات', 'Files'), style: context.tt.titleLarge, textAlign: TextAlign.center),
+          Text(widget.title, style: TextStyle(color: context.pal.muted), textAlign: TextAlign.center),
+          const SizedBox(height: 14),
+          if (items == null) const Padding(padding: EdgeInsets.all(24), child: Center(child: LoadingDots())),
+          if (items != null && items.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 18), child: Text(context.L('لا توجد ملفات لهذا الدرس', 'No files for this lesson'), textAlign: TextAlign.center, style: TextStyle(color: context.pal.muted))),
+          for (final a in items ?? const <Map>[]) GlassCard(
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 6, 8),
+            child: Column(children: [
+              Row(children: [
+                Icon(a['mime'] == 'application/pdf' ? Icons.picture_as_pdf_outlined : Icons.insert_drive_file_outlined, color: context.cs.primary),
+                const SizedBox(width: 10),
+                Expanded(child: Text(a['title'] as String? ?? '', style: context.tt.titleSmall)),
+                Text(fileSize((a['size'] as int?) ?? 0), style: TextStyle(color: context.pal.muted, fontSize: 12)),
+                IconButton(
+                  tooltip: context.L('حذف', 'Delete'),
+                  icon: Icon(Icons.delete_outline_rounded, color: context.cs.primary),
+                  onPressed: () async {
+                    final ok = await confirmDialog(context, title: context.L('حذف الملف', 'Delete file'), message: a['title'] as String? ?? '', confirm: context.L('حذف', 'Delete'), cancel: context.L('إلغاء', 'Cancel'), destructive: true);
+                    if (ok) await _run(() async => _api.post('/api/v1/admin/attachments/${a['id']}/delete'));
+                  },
+                ),
+              ]),
+              SwitchListTile(
+                contentPadding: const EdgeInsetsDirectional.only(end: 6), dense: true,
+                title: Text(context.L('السماح للطالب بالتنزيل', 'Students can download')),
+                value: a['allowDownload'] == 1 || a['allowDownload'] == true,
+                onChanged: (v) => _run(() async => _api.put('/api/v1/admin/attachments/${a['id']}', {'allowDownload': v})),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 4),
+          PrimaryButton(label: context.L('إضافة ملف', 'Add file'), icon: Icons.upload_file_rounded, height: 50, onPressed: () => _run(() => addAttachment(context, {'id': widget.lessonId}))),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Question editor: the choices keep their places (true over false, A-B-C-D) and the correct answer is
+/// marked beside the choice itself.
+class _QuestionForm extends StatefulWidget {
+  const _QuestionForm({required this.courseId, this.q});
+  final String courseId;
+  final Map? q;
+  @override
+  State<_QuestionForm> createState() => _QuestionFormState();
+}
+
+class _QuestionFormState extends State<_QuestionForm> {
+  late String _kind = widget.q?['kind'] as String? ?? 'mcq';
+  late final _ar = TextEditingController(text: widget.q?['textAr'] as String?);
+  late final _en = TextEditingController(text: widget.q?['textEn'] as String?);
+  late final List<Map> _old = widget.q?['kind'] == 'mcq' ? ((widget.q?['choices'] as List?) ?? const []).cast<Map>() : const [];
+  late final _choices = [for (var i = 0; i < 4; i++) TextEditingController(text: i < _old.length ? _old[i]['ar'] as String? : null)];
+  late String? _correct = widget.q?['correct'] as String?;
+  bool _busy = false;
+
+  String _id(int i) => i < _old.length ? _old[i]['id'] as String : 'c${i + 1}';
+
+  @override
+  void dispose() { for (final c in [_ar, _en, ..._choices]) { c.dispose(); } super.dispose(); }
+
+  Future<void> _save() async {
+    final mcq = _kind == 'mcq';
+    if (_ar.text.trim().isEmpty) { showToast(context, context.L('اكتب نص السؤال', 'Write the question')); return; }
+    if (mcq && _choices.any((c) => c.text.trim().isEmpty)) { showToast(context, context.L('اكتب الاختيارات الأربعة', 'Write all four choices')); return; }
+    if (_correct == null) { showToast(context, context.L('حدد الإجابة الصحيحة', 'Mark the correct answer')); return; }
+    setState(() => _busy = true);
+    final body = {
+      'kind': _kind, 'textAr': _ar.text.trim(), 'textEn': _en.text.trim(), 'correct': _correct,
+      if (mcq) 'choices': [for (var i = 0; i < 4; i++) {'id': _id(i), 'ar': _choices[i].text.trim(), if (i < _old.length && _old[i]['ar'] == _choices[i].text.trim()) 'en': _old[i]['en'] ?? ''}],
+    };
+    try {
+      if (widget.q == null) { await _api.post('/api/v1/admin/courses/${widget.courseId}/exam/questions', body); } else { await _api.put('/api/v1/admin/exam/questions/${widget.q!['id']}', body); }
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) { if (mounted) { setState(() => _busy = false); showErr(context, e); } }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final red = context.cs.primary;
+    Widget mark(String id, Widget badge, Widget body) {
+      final on = _correct == id;
+      return Padding(padding: const EdgeInsets.only(bottom: 10), child: Row(children: [
+        Expanded(child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), color: on ? kSuccess.withValues(alpha: 0.08) : null, border: Border.all(color: on ? kSuccess : context.pal.border, width: 1.4)),
+          child: Row(children: [badge, const SizedBox(width: 10), Expanded(child: body)]),
+        )),
+        IconButton(tooltip: context.L('الإجابة الصحيحة', 'Correct answer'), onPressed: () => setState(() => _correct = id), icon: Icon(on ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, color: on ? kSuccess : context.pal.muted, size: 28)),
+      ]));
+    }
+    Widget letter(String t) => Container(width: 30, height: 30, alignment: Alignment.center, decoration: BoxDecoration(shape: BoxShape.circle, color: red.withValues(alpha: 0.1)), child: Text(t, style: TextStyle(color: red, fontWeight: FontWeight.w800, height: 1.2)));
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.88),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(widget.q == null ? context.L('سؤال جديد', 'New question') : context.L('تعديل السؤال', 'Edit question'), style: context.tt.titleLarge, textAlign: TextAlign.center),
+          const SizedBox(height: 14),
+          SegmentedButton<String>(
+            segments: [ButtonSegment(value: 'tf', label: Text(context.L('صح / خطأ', 'True / False'))), ButtonSegment(value: 'mcq', label: Text(context.L('اختيار A B C D', 'Choices A B C D')))],
+            selected: {_kind}, showSelectedIcon: false,
+            onSelectionChanged: (v) => setState(() { _kind = v.first; _correct = null; }),
+          ),
+          const SizedBox(height: 14),
+          TextField(controller: _ar, minLines: 2, maxLines: 5, decoration: InputDecoration(labelText: context.L('نص السؤال *', 'Question *'))),
+          const SizedBox(height: 12),
+          TextField(controller: _en, minLines: 1, maxLines: 4, decoration: InputDecoration(labelText: context.L('النص بالإنجليزية (اختياري)', 'English text (optional)'))),
+          const SizedBox(height: 16),
+          Text(context.L('الاختيارات — اضغط الدائرة لتحديد الإجابة الصحيحة', 'Choices — tap the circle to mark the correct one'), style: context.tt.titleSmall),
+          const SizedBox(height: 10),
+          if (_kind == 'tf') ...[
+            mark('t', const Icon(Icons.check_rounded, color: kSuccess), Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(context.L('صح', 'True'), style: const TextStyle(fontWeight: FontWeight.w700)))),
+            mark('f', Icon(Icons.close_rounded, color: red), Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(context.L('خطأ', 'False'), style: const TextStyle(fontWeight: FontWeight.w700)))),
+          ] else
+            for (var i = 0; i < 4; i++) mark(_id(i), letter('ABCD'[i]), TextField(controller: _choices[i], minLines: 1, maxLines: 3, decoration: InputDecoration(hintText: '${context.L('الاختيار', 'Choice')} ${'ABCD'[i]}', isDense: true, filled: false, border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none))),
+          const SizedBox(height: 8),
+          PrimaryButton(label: context.L('حفظ', 'Save'), loading: _busy, onPressed: _save),
+        ]),
+      ),
+    );
+  }
+}
+
 class _ExamTab extends StatelessWidget {
   const _ExamTab({required this.courseId});
   final String courseId;
 
+  String _answer(BuildContext context, Map q) {
+    if (q['kind'] == 'tf') return q['correct'] == 't' ? context.L('صح', 'True') : context.L('خطأ', 'False');
+    final l = ((q['choices'] as List?) ?? const []).cast<Map>();
+    final i = l.indexWhere((x) => x['id'] == q['correct']);
+    return i < 0 ? '—' : '${'ABCDEF'[math.min(i, 5)]}. ${l[i]['ar']}';
+  }
+
   Future<void> _q(BuildContext context, Future<void> Function() reload, [Map? q]) async {
-    final choices = ((q?['choices'] as List?) ?? const []).cast<Map>();
-    final init = <String, dynamic>{
-      'kind': q?['kind'] ?? 'mcq', 'textAr': q?['textAr'], 'textEn': q?['textEn'], 'correct': q?['correct'],
-      for (var i = 0; i < 4; i++) 'c${i + 1}': choices.length == 4 ? choices[i]['ar'] : null,
-    };
-    final ok = await showFormSheet(context, title: q == null ? context.L('سؤال جديد', 'New question') : context.L('تعديل السؤال', 'Edit question'), initial: init, fields: [
-      FieldSpec('kind', context.L('النوع', 'Type'), kind: FieldKind.select, options: {'tf': context.L('صح / خطأ', 'True / False'), 'mcq': context.L('اختيار من متعدد (4)', 'Multiple choice (4)')}),
-      FieldSpec('textAr', context.L('نص السؤال', 'Question'), kind: FieldKind.multiline, required: true),
-      FieldSpec('textEn', context.L('النص بالإنجليزية (اختياري)', 'English text (optional)'), kind: FieldKind.multiline),
-      for (var i = 1; i <= 4; i++) FieldSpec('c$i', '${context.L('الخيار', 'Choice')} $i ${context.L('(لأسئلة الاختيار)', '(MCQ)')}'),
-      FieldSpec('correct', context.L('الإجابة الصحيحة', 'Correct answer'), kind: FieldKind.select, options: {'t': context.L('صح', 'True'), 'f': context.L('خطأ', 'False'), 'c1': '${context.L('الخيار', 'Choice')} 1', 'c2': '${context.L('الخيار', 'Choice')} 2', 'c3': '${context.L('الخيار', 'Choice')} 3', 'c4': '${context.L('الخيار', 'Choice')} 4'}),
-    ], onSave: (v) async {
-      final body = {'kind': v['kind'], 'textAr': v['textAr'], 'textEn': v['textEn'], 'correct': v['correct'], if (v['kind'] == 'mcq') 'choices': [for (var i = 1; i <= 4; i++) {'id': 'c$i', 'ar': v['c$i'] ?? ''}]};
-      if (q == null) { await _api.post('/api/v1/admin/courses/$courseId/exam/questions', body); } else { await _api.put('/api/v1/admin/exam/questions/${q['id']}', body); }
-    });
+    final ok = await showGlassSheet<bool>(context, builder: (_) => _QuestionForm(courseId: courseId, q: q)) == true;
     if (ok) reload();
   }
 
@@ -473,6 +667,8 @@ class _ExamTab extends StatelessWidget {
             const SizedBox(height: 6),
             Text(s['publishedVersion'] != null ? '${context.L('النسخة المنشورة', 'Published version')}: ${s['publishedVersion']} • ${date(s['publishedAt'] as int, ar: true, time: true)}' : context.L('لم يُنشر الاختبار بعد. المحاولات الجارية تحتفظ بنسختها.', 'Not published yet. Running attempts keep their own version.'), style: TextStyle(color: context.pal.muted)),
             const SizedBox(height: 10),
+            Text(context.L('بعد إضافة سؤال أو تعديله اضغط «نشر نسخة الاختبار» ليصل التعديل إلى الطلاب.', 'After changing questions, publish the exam so students get the change.'), style: TextStyle(color: context.pal.muted, fontSize: 12.5)),
+            const SizedBox(height: 10),
             PrimaryButton(label: context.L('نشر نسخة الاختبار', 'Publish exam version'), height: 48, onPressed: s['complete'] == true ? () async {
               try { await _api.post('/api/v1/admin/courses/$courseId/exam/publish'); Sounds.play(Tone.success, volume: 0.4); reload(); } catch (e) { if (context.mounted) showErr(context, e); }
             } : null),
@@ -484,7 +680,10 @@ class _ExamTab extends StatelessWidget {
             child: Row(children: [
               Tag(q['kind'] == 'tf' ? context.L('صح/خطأ', 'T/F') : context.L('اختيار', 'MCQ'), color: context.pal.muted),
               const SizedBox(width: 10),
-              Expanded(child: Text(q['textAr'] as String, maxLines: 2, overflow: TextOverflow.ellipsis)),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(q['textAr'] as String, maxLines: 2, overflow: TextOverflow.ellipsis),
+                Text('${context.L('الصحيحة', 'Correct')}: ${_answer(context, q)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kSuccess, fontSize: 12.5, fontWeight: FontWeight.w700)),
+              ])),
               IconButton(onPressed: () async {
                 final ok = await confirmDialog(context, title: context.L('حذف السؤال', 'Delete question'), message: context.L('لا يؤثر على المحاولات السابقة.', 'Past attempts are not affected.'), confirm: context.L('حذف', 'Delete'), cancel: context.L('إلغاء', 'Cancel'));
                 if (ok) { try { await _api.delete('/api/v1/admin/exam/questions/${q['id']}'); reload(); } catch (e) { if (context.mounted) showErr(context, e); } }
@@ -498,32 +697,80 @@ class _ExamTab extends StatelessWidget {
   }
 }
 
+/// Reviews as a small chat: the student's stars and words, the reply under them, and an answer box.
 class _ReviewsTab extends StatelessWidget {
   const _ReviewsTab({required this.courseId});
   final String courseId;
+
+  Future<void> _put(BuildContext context, Map r, Map<String, dynamic> body, Future<void> Function() reload) async {
+    try { await _api.put('/api/v1/admin/reviews/${r['id']}', {'reply': r['reply'], 'status': r['status'], ...body}); await reload(); } catch (e) { if (context.mounted) showErr(context, e); }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final red = context.cs.primary;
     return Loader<List>(
       load: () async => (await _api.get('/api/v1/admin/courses/$courseId/reviews')) as List,
-      builder: (context, list, reload) => list.isEmpty
-          ? ListView(children: [const SizedBox(height: 60), StateView(kind: StateKind.empty, message: context.L('لا توجد تقييمات بعد', 'No reviews yet'))])
-          : ListView(padding: const EdgeInsets.all(16), children: [
-              for (final r in list.cast<Map>()) Padding(padding: const EdgeInsets.only(bottom: 10), child: GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [Expanded(child: Text('${r['name']}', style: context.tt.titleSmall)), for (var i = 1; i <= 5; i++) Icon(i <= (r['stars'] as int) ? Icons.star_rounded : Icons.star_outline_rounded, size: 16, color: const Color(0xFFE0A100)), const SizedBox(width: 8), StatusChip(r['status'] as String? ?? 'visible')]),
-                if ((r['body'] as String?)?.isNotEmpty == true) Padding(padding: const EdgeInsets.only(top: 6), child: Text(r['body'] as String)),
-                if ((r['reply'] as String?)?.isNotEmpty == true) Padding(padding: const EdgeInsets.only(top: 6), child: Text('↩ ${r['reply']}', style: TextStyle(color: context.cs.primary))),
-                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                  TextButton(onPressed: () async {
-                    final t = await askText(context, title: context.L('رد الإدارة', 'Reply'), initial: r['reply'] as String?, required: false);
-                    if (t == null) return;
-                    try { await _api.put('/api/v1/admin/reviews/${r['id']}', {'reply': t, 'status': r['status']}); reload(); } catch (e) { if (context.mounted) showErr(context, e); }
-                  }, child: Text(context.L('رد', 'Reply'))),
-                  TextButton(onPressed: () async {
-                    try { await _api.put('/api/v1/admin/reviews/${r['id']}', {'status': r['status'] == 'hidden' ? 'visible' : 'hidden', 'reply': r['reply']}); reload(); } catch (e) { if (context.mounted) showErr(context, e); }
-                  }, child: Text(r['status'] == 'hidden' ? context.L('إظهار', 'Show') : context.L('إخفاء', 'Hide'))),
-                ]),
-              ]))),
+      builder: (context, list, reload) {
+        if (list.isEmpty) return ListView(children: [const SizedBox(height: 60), StateView(kind: StateKind.empty, message: context.L('لا توجد تقييمات بعد', 'No reviews yet'))]);
+        final rs = list.cast<Map>();
+        final shown = rs.where((r) => r['status'] != 'hidden').toList();
+        final avg = shown.isEmpty ? 0.0 : shown.fold<int>(0, (a, r) => a + (r['stars'] as int)) / shown.length;
+        return ListView(padding: const EdgeInsets.all(16), children: [
+          GlassCard(child: Row(children: [
+            Column(children: [
+              Text(avg.toStringAsFixed(1), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w800, height: 1.2)),
+              Icon(Icons.star_rounded, color: red),
+              Text('${rs.length} ${context.L('تقييم', 'reviews')}', style: TextStyle(color: context.pal.muted, fontSize: 12.5)),
             ]),
+            const SizedBox(width: 18),
+            Expanded(child: Column(children: [
+              for (var n = 5; n >= 1; n--) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Row(children: [
+                SizedBox(width: 14, child: Text('$n', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5))),
+                const SizedBox(width: 6),
+                Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(4), child: LinearProgressIndicator(minHeight: 6, value: rs.where((r) => r['stars'] == n).length / rs.length))),
+                SizedBox(width: 28, child: Text('${rs.where((r) => r['stars'] == n).length}', textAlign: TextAlign.end, style: TextStyle(color: context.pal.muted, fontSize: 12.5))),
+              ])),
+            ])),
+          ])),
+          const SizedBox(height: 12),
+          for (final r in rs) Padding(key: ValueKey(r['id']), padding: const EdgeInsets.only(bottom: 12), child: Opacity(opacity: r['status'] == 'hidden' ? 0.6 : 1, child: GlassCard(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Avatar(name: '${r['name']}', size: 38),
+              const SizedBox(width: 10),
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${r['name']}', style: context.tt.titleSmall),
+                Text('${date(r['createdAt'] as int, ar: context.st.ar)}${r['status'] == 'hidden' ? ' • ${context.L('مخفي عن الطلاب', 'hidden')}' : ''}', style: TextStyle(color: context.pal.muted, fontSize: 11.5)),
+              ])),
+              for (var i = 1; i <= 5; i++) Icon(i <= (r['stars'] as int) ? Icons.star_rounded : Icons.star_outline_rounded, size: 18, color: red),
+            ]),
+            if ((r['body'] as String?)?.isNotEmpty == true) Padding(padding: const EdgeInsets.only(top: 10), child: Text(r['body'] as String, style: const TextStyle(height: 1.6))),
+            if ((r['reply'] as String?)?.isNotEmpty == true) Container(
+              margin: const EdgeInsetsDirectional.only(top: 10, start: 24),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: red.withValues(alpha: 0.07), borderRadius: BorderRadius.circular(14)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(context.L('ردكم', 'Your reply'), style: TextStyle(color: red, fontWeight: FontWeight.w800, fontSize: 12.5)), Text(r['reply'] as String, style: const TextStyle(height: 1.6))]),
+            ),
+            const SizedBox(height: 6),
+            Wrap(alignment: WrapAlignment.end, spacing: 2, children: [
+              TextButton.icon(
+                onPressed: () async {
+                  final t = await askText(context, title: context.L('الرد على التقييم', 'Reply'), initial: r['reply'] as String?, required: false, confirm: context.L('إرسال الرد', 'Send'));
+                  if (t != null && context.mounted) await _put(context, r, {'reply': t}, reload);
+                },
+                icon: const Icon(Icons.reply_rounded, size: 18), label: Text((r['reply'] as String?)?.isNotEmpty == true ? context.L('تعديل الرد', 'Edit reply') : context.L('رد', 'Reply'))),
+              TextButton.icon(onPressed: () => _put(context, r, {'status': r['status'] == 'hidden' ? 'visible' : 'hidden'}, reload), icon: Icon(r['status'] == 'hidden' ? Icons.visibility_outlined : Icons.visibility_off_outlined, size: 18), label: Text(r['status'] == 'hidden' ? context.L('إظهار', 'Show') : context.L('إخفاء', 'Hide'))),
+              TextButton.icon(
+                onPressed: () async {
+                  final ok = await confirmDialog(context, title: context.L('حذف التقييم', 'Delete review'), message: context.L('يُحذف تقييم ${r['name']} نهائيًا مع الرد عليه. إن أردت إبعاده فقط فاستخدم «إخفاء».', 'Permanently deletes this review and its reply. Use “Hide” to only take it off.'), confirm: context.L('حذف', 'Delete'), cancel: context.L('إلغاء', 'Cancel'), destructive: true);
+                  if (!ok) return;
+                  try { await _api.delete('/api/v1/admin/reviews/${r['id']}'); await reload(); } catch (e) { if (context.mounted) showErr(context, e); }
+                },
+                icon: const Icon(Icons.delete_outline_rounded, size: 18), label: Text(context.L('حذف', 'Delete'))),
+            ]),
+          ])))),
+        ]);
+      },
     );
   }
 }

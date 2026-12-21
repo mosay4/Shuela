@@ -7,7 +7,7 @@ test('draft is isolated from students until published; publish, rollback and his
   const a = await admin(w);
   await course(w, a);
   const d0 = await call(w, 'GET', '/api/v1/admin/control/draft', { token: a });
-  const s1 = await call(w, 'PUT', '/api/v1/admin/control/draft', { token: a, body: { revision: d0.json.revision, data: { texts: { ar: { 'home.subscribe': 'انضم الآن' } }, elements: { 'home.farouq': { hidden: true } }, homeOrder: ['home.courses', 'home.banners', 'home.categories', 'home.farouq'] } } });
+  const s1 = await call(w, 'PUT', '/api/v1/admin/control/draft', { token: a, body: { revision: d0.json.revision, data: { texts: { ar: { 'home.subscribe': 'انضم الآن' } }, elements: { 'home.farouq': { hidden: true } }, homeOrder: ['home.courses', 'home.banners', 'home.farouq'] } } });
   assert.deepEqual(s1.json.errors, []);
   let cat = await call(w, 'GET', '/api/v1/catalog');
   assert.deepEqual(cat.json.config, {}, 'draft not visible');

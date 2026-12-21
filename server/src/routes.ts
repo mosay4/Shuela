@@ -55,6 +55,8 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
   r.post('/api/v1/auth/reset', async (c) => auth.resetPassword(c, await body(c)));
   r.post('/api/v1/auth/logout', U((c) => auth.logout(c)));
   r.post('/api/v1/auth/device-request', async (c) => auth.requestDeviceChange(c, await body(c)));
+  r.post('/api/v1/auth/transfer', async (c) => auth.requestTransfer(c, await body(c)));
+  r.post('/api/v1/auth/transfer/status', async (c) => auth.transferStatus(c, await body(c)));
   r.get('/api/v1/auth/config', async (c) => {
     const g = await c.deps.db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'google'");
     const gv = g ? JSON.parse(g.value) : null;
@@ -63,6 +65,9 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
 
   // ── Student: me, learning, orders ──
   r.get('/api/v1/me/home', U((c) => cat.meHome(c)));
+  r.post('/api/v1/me/device', U(async (c) => auth.syncDevice(c, await body(c))));
+  r.get('/api/v1/me/transfer', U((c) => auth.myTransfer(c)));
+  r.post('/api/v1/me/transfer/:id', U(async (c) => auth.decideMyTransfer(c, c.params.id, (await body(c)).approve === true)));
   r.patch('/api/v1/me', U(async (c) => account.updateMe(c, await body(c))));
   r.post('/api/v1/me/avatar', U((c) => account.uploadAvatar(c)));
   r.post('/api/v1/me/name-request', U(async (c) => account.requestNameChange(c, await body(c))));
@@ -90,6 +95,7 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
   r.get('/api/v1/farouq/:courseId/status', U((c) => farouq.status(c, c.params.courseId)));
   r.get('/api/v1/farouq/:courseId/messages', U((c) => farouq.messages(c, c.params.courseId)));
   r.post('/api/v1/farouq/:courseId/messages', U(async (c) => farouq.send(c, c.params.courseId, await body(c))));
+  r.post('/api/v1/farouq/:courseId/attachments', U((c) => farouq.attach(c, c.params.courseId)));
   r.delete('/api/v1/farouq/:courseId/memory', U((c) => farouq.deleteMemory(c, c.params.courseId)));
   r.delete('/api/v1/farouq/:courseId/messages', U((c) => farouq.deleteHistory(c, c.params.courseId)));
   r.post('/api/v1/farouq/:courseId/messages/:id/pin', U(async (c) => farouq.pin(c, c.params.courseId, c.params.id, (await body(c)).pinned !== false)));
@@ -128,6 +134,7 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
   r.post('/api/v1/admin/courses/:id/beneficiaries', A('courses', async (c) => ac.adjustBeneficiaries(c, c.params.id, await body(c))));
   r.get('/api/v1/admin/courses/:id/preview', A('courses', (c) => ac.preview(c, c.params.id)));
   r.get('/api/v1/admin/courses/:id/reviews', A('courses', (c) => ac.listReviews(c, c.params.id)));
+  r.delete('/api/v1/admin/reviews/:id', A('courses', (c) => ac.deleteReview(c, c.params.id)));
   r.put('/api/v1/admin/reviews/:id', A('courses', async (c) => ac.moderateReview(c, c.params.id, await body(c))));
   r.post('/api/v1/admin/courses/:id/sections', A('courses', async (c) => ac.saveSection(c, c.params.id, null, await body(c))));
   r.put('/api/v1/admin/courses/:id/sections/:sid', A('courses', async (c) => ac.saveSection(c, c.params.id, c.params.sid, await body(c))));
@@ -208,6 +215,9 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
   }));
   r.delete('/api/v1/admin/exam/questions/:qid', A('exams', async (c) => { await c.deps.db.run('UPDATE exam_questions SET deleted_at = ? WHERE id = ?', [c.deps.clock.now(), c.params.qid]); return { ok: true }; }));
   r.post('/api/v1/admin/courses/:id/exam/publish', A('exams', (c) => exam.publishExam(c, c.params.id)));
+  r.get('/api/v1/admin/exams', A('exams', (c) => exam.listAttempts(c)));
+  r.get('/api/v1/admin/exams/:id', A('exams', (c) => exam.attemptForAdmin(c, c.params.id)));
+  r.post('/api/v1/admin/exams/:id/release', A('exams', (c) => exam.releaseNow(c, c.params.id)));
   r.get('/api/v1/admin/certificates', A('certificates', async (c) => {
     const q = (c.url.searchParams.get('q') ?? '').trim();
     return c.deps.db.all("SELECT code, serial, holder_name AS holder, course_title_ar AS course, score_pct AS scorePct, original_score_pct AS originalScorePct, status, revoke_reason AS revokeReason, issued_at AS issuedAt, user_id AS userId FROM certificates WHERE (? = '' OR holder_name LIKE ? OR serial LIKE ? OR code = ?) ORDER BY issued_at DESC LIMIT 300", [q, `%${q}%`, `%${q}%`, q.toUpperCase()]);

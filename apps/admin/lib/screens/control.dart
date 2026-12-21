@@ -8,7 +8,7 @@ import '../core/state.dart';
 import '../ui/kit.dart';
 
 final _api = AdminState.I.api;
-const _homeSections = ['home.banners', 'home.categories', 'home.courses', 'home.farouq'];
+const _homeSections = ['home.banners', 'home.courses', 'home.farouq'];
 
 class ControlCentreScreen extends StatefulWidget {
   const ControlCentreScreen({super.key});
@@ -224,11 +224,6 @@ class _ThemeTabState extends State<_ThemeTab> with AutomaticKeepAliveClientMixin
         'ambient.intensity' => context.L('شدة الإضاءة الحيّة', 'Ambient intensity'),
         'ambient.speed' => context.L('سرعة الحركة الحيّة', 'Ambient speed'),
         'motion.pageMs' => context.L('مدة انتقال الصفحات (ms)', 'Page transition (ms)'),
-        'splash.firstMs' => context.L('الافتتاحية أول مرة (ms)', 'First splash (ms)'),
-        'splash.welcomeMs' => context.L('شاشة «أهلاً بك» (ms)', 'Welcome screen (ms)'),
-        'splash.laterMs' => context.L('الافتتاحية لاحقًا (ms)', 'Later splash (ms)'),
-        'home.flameSwapFirstMs' => context.L('أول ظهور لزر متابعة التعلم (ms)', 'Continue pill first (ms)'),
-        'home.flameSwapEveryMs' => context.L('تبديل الشعلة/الزر كل (ms)', 'Flame/pill swap every (ms)'),
         _ => k,
       };
 
@@ -262,7 +257,7 @@ class _ThemeTabState extends State<_ThemeTab> with AutomaticKeepAliveClientMixin
       ]);
     }
     if (def is num) {
-      final (double lo, double hi) = switch (k) { 'radius' => (4, 32), 'cardBorderOpacity' || 'shadowOpacity' => (0, 0.4), 'ambient.intensity' => (0, 2), 'ambient.speed' => (0, 3), 'motion.pageMs' => (150, 900), 'splash.firstMs' || 'splash.laterMs' => (800, 4000), 'splash.welcomeMs' => (600, 2000), 'home.flameSwapFirstMs' => (3000, 5000), 'home.flameSwapEveryMs' => (5000, 10000), _ => (0, 100) };
+      final (double lo, double hi) = switch (k) { 'radius' => (4, 32), 'cardBorderOpacity' || 'shadowOpacity' => (0, 0.4), 'ambient.intensity' => (0, 2), 'ambient.speed' => (0, 3), 'motion.pageMs' => (150, 900), _ => (0, 100) };
       final isInt = def is int;
       final v = (cur as num).toDouble().clamp(lo, hi);
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

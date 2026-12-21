@@ -5,6 +5,7 @@ import 'package:shuela_ui/shuela_ui.dart';
 import 'core/app_state.dart';
 import 'screens/auth.dart';
 import 'screens/splash.dart';
+import 'screens/transfer.dart';
 
 final navKey = GlobalKey<NavigatorState>();
 
@@ -25,16 +26,21 @@ class ShuelaStudentApp extends StatefulWidget {
 
 class _ShuelaStudentAppState extends State<ShuelaStudentApp> {
   final app = AppState.I;
+  late final _transfers = TransferWatch(navKey);
 
   @override
   void initState() {
     super.initState();
-    app.sessionExpired.stream.listen((_) {
+    _transfers.start();
+    app.sessionExpired.stream.listen((code) {
       final nav = navKey.currentState;
       if (nav == null) return;
-      nav.pushAndRemoveUntil(shuelaRoute(const AuthGate(expired: true)), (_) => false);
+      nav.pushAndRemoveUntil(shuelaRoute(AuthGate(endedBy: code)), (_) => false);
     });
   }
+
+  @override
+  void dispose() { _transfers.stop(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {

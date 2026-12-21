@@ -233,7 +233,7 @@ class _FormSheetState extends State<_FormSheet> {
 
   TextEditingController _c(FieldSpec f) => _ctl[f.key] ??= TextEditingController(text: switch (f.kind) {
         FieldKind.money => widget.values[f.key] == null ? '' : ((widget.values[f.key] as num) / 100).toStringAsFixed(((widget.values[f.key] as num) % 100) == 0 ? 0 : 2),
-        FieldKind.list => ((widget.values[f.key] as List?) ?? const []).join('\n'),
+        FieldKind.list => [for (final e in (widget.values[f.key] as List?) ?? const []) e is Map ? '${e['ar'] ?? ''}' : '$e'].join('\n'),
         _ => widget.values[f.key]?.toString() ?? '',
       });
 

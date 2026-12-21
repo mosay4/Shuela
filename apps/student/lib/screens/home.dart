@@ -1,5 +1,6 @@
-// Home: greeting header (flame ↔ «متابعة التعلم» pill), banners, category pills, course cards and the
-// Farouq card. Section order and visibility follow the published control-centre configuration.
+// Home (owner board, 21-12): greeting and notifications, then the training courses straight away as a
+// two-column grid of square-ish cards, then the «Talk to Farouq» button. No logo and no packages.
+// Section order and visibility follow the published control-centre configuration.
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shuela_ui/shuela_ui.dart';
@@ -18,18 +19,19 @@ class HomeScreen extends StatefulWidget {
 
 class HomeScreenState extends State<HomeScreen> {
   final _scroll = ScrollController();
-  String _cat = '';
   bool _loading = false;
   Object? _error;
 
-  void scrollToTop() => _scroll.animateTo(0, duration: const Duration(milliseconds: 500), curve: Curves.easeOutCubic);
-  void selectCategory(String id) { setState(() => _cat = id); scrollToTop(); }
+  void scrollToTop() { if (_scroll.hasClients) _scroll.animateTo(0, duration: const Duration(milliseconds: 500), curve: Curves.easeOutCubic); }
 
   @override
   void initState() {
     super.initState();
     if (AppState.I.courses.isEmpty) _refresh();
   }
+
+  @override
+  void dispose() { _scroll.dispose(); super.dispose(); }
 
   Future<void> _refresh() async {
     setState(() { _loading = true; _error = null; });
@@ -46,10 +48,9 @@ class HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final app = context.app;
     final s = context.s;
-    final cats = ((app.catalog['categories'] as List?) ?? const []).cast<Map>();
-    final courses = app.courses.where((c) => _cat.isEmpty || c['categoryId'] == _cat).toList();
+    final courses = app.courses;
     final banners = ((app.catalog['banners'] as List?) ?? const []).cast<Map>();
-    final order = ((app.config['homeOrder'] as List?)?.cast<String>()) ?? const ['home.banners', 'home.categories', 'home.courses', 'home.farouq'];
+    final order = ((app.config['homeOrder'] as List?)?.cast<String>()) ?? const ['home.banners', 'home.courses', 'home.farouq'];
 
     final sections = <Widget>[];
     for (final id in order) {
@@ -57,23 +58,15 @@ class HomeScreenState extends State<HomeScreen> {
       switch (id) {
         case 'home.banners':
           if (banners.isNotEmpty) sections.add(_Banners(banners: banners));
-        case 'home.categories':
-          if (cats.isNotEmpty) {
-            sections.add(SectionTitle(s.t('home.packages'), padding: const EdgeInsets.fromLTRB(20, 20, 20, 10)));
-            sections.add(_Packages(cats: cats, selected: _cat, onSelect: (v) => setState(() => _cat = v)));
-          }
         case 'home.courses':
-          if (courses.isNotEmpty) sections.add(SectionTitle(_cat.isEmpty ? s.t('home.courses_title') : s.pick(cats.firstWhere((c) => c['id'] == _cat, orElse: () => const {})['name']), padding: const EdgeInsets.fromLTRB(20, 22, 20, 0)));
-          sections.add(AnimatedSwitcher(
-            duration: const Duration(milliseconds: 350),
-            child: Column(key: ValueKey(_cat), children: [
-              if (courses.isEmpty && !_loading) Padding(padding: const EdgeInsets.only(top: 40), child: StateView(kind: _error != null ? StateKind.offline : StateKind.empty, message: _error != null ? s.t('common.offline') : s.t('home.empty'), actionLabel: s.t('common.retry'), onAction: _refresh, compact: true)),
-              if (courses.isEmpty && _loading) for (var i = 0; i < 2; i++) const Padding(padding: EdgeInsets.fromLTRB(20, 18, 20, 0), child: Skeleton(height: 300, radius: 22)),
-              for (var i = 0; i < courses.length; i++) Reveal(delayMs: 60 * i.clamp(0, 6), child: CourseCard(course: courses[i])),
-            ]),
-          ));
+          sections.add(Padding(padding: const EdgeInsets.fromLTRB(20, 18, 20, 12), child: FitText(s.t('home.courses_title'), style: context.tt.headlineSmall?.copyWith(fontSize: 24))));
+          if (courses.isEmpty && !_loading) {
+            sections.add(Padding(padding: const EdgeInsets.only(top: 40), child: StateView(kind: _error != null ? StateKind.offline : StateKind.empty, message: _error != null ? s.t('common.offline') : s.t('home.empty'), actionLabel: s.t('common.retry'), onAction: _refresh, compact: true)));
+          } else {
+            sections.add(_grid(courses));
+          }
         case 'home.farouq':
-          sections.add(const Reveal(delayMs: 120, child: _FarouqCard()));
+          sections.add(const Reveal(delayMs: 120, child: _FarouqButton()));
       }
     }
 
@@ -87,106 +80,81 @@ class HomeScreenState extends State<HomeScreen> {
           SliverToBoxAdapter(child: SafeArea(bottom: false, child: app.visible('home.header') ? const _Header() : const SizedBox(height: 8))),
           if (app.catalogFromCache) SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 6), child: Row(children: [Icon(Icons.cloud_off_rounded, size: 16, color: context.pal.muted), const SizedBox(width: 6), Text(s.t('common.offline_cached'), style: TextStyle(color: context.pal.muted, fontSize: 13))]))),
           SliverList(delegate: SliverChildListDelegate(sections)),
-          const SliverToBoxAdapter(child: SizedBox(height: 120)),
+          const SliverToBoxAdapter(child: SizedBox(height: 130)),
         ],
       ),
     );
   }
+
+  /// Two cards a row on phones, more on wide screens; cards of a row share one height.
+  Widget _grid(List<Map<String, dynamic>> courses) => LayoutBuilder(builder: (context, c) {
+        final cols = (c.maxWidth / 260).round().clamp(2, 4);
+        final n = courses.isEmpty ? 4 : courses.length;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(children: [
+            for (var i = 0; i < n; i += cols)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: IntrinsicHeight(
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    for (var j = i; j < i + cols; j++) ...[
+                      if (j > i) const SizedBox(width: 12),
+                      Expanded(child: j >= n ? const SizedBox() : courses.isEmpty ? const Skeleton(height: 250, radius: 22) : Reveal(delayMs: 60 * j.clamp(0, 6), child: CourseCard(course: courses[j]))),
+                    ],
+                  ]),
+                ),
+              ),
+          ]),
+        );
+      });
 }
 
-class _Header extends StatefulWidget {
+class _Header extends StatelessWidget {
   const _Header();
-  @override
-  State<_Header> createState() => _HeaderState();
-}
-
-class _HeaderState extends State<_Header> {
-  bool _pill = false;
-  Timer? _first, _every;
-
-  @override
-  void initState() {
-    super.initState();
-    final k = AppState.I.tokens;
-    _first = Timer(Duration(milliseconds: k.flameSwapFirstMs), () {
-      if (!mounted) return;
-      setState(() => _pill = true);
-      _every = Timer.periodic(Duration(milliseconds: k.flameSwapEveryMs), (_) { if (mounted) setState(() => _pill = !_pill); });
-    });
-  }
-
-  @override
-  void dispose() { _first?.cancel(); _every?.cancel(); super.dispose(); }
-
   @override
   Widget build(BuildContext context) {
     final app = context.app;
     final s = context.s;
     final me = app.me;
     final hour = DateTime.now().hour;
-    final greet = hour < 12 ? s.t('home.morning') : s.t('home.evening');
     final first = (me?['fullName'] as String?)?.trim().split(RegExp(r'\s+')).first;
-    final lw = (app.home?['lastWatch'] as List?) ?? const [];
-    final canContinue = lw.isNotEmpty && app.visible('home.continue');
     final unread = (app.home?['unreadNotifications'] as int?) ?? 0;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-      child: SizedBox(
-        height: 64,
-        child: Stack(alignment: Alignment.center, children: [
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: Pressable(
-              onTap: me == null ? () => openTarget(context, 'open_login') : () => openTarget(context, 'open_account'),
-              glow: false,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Avatar(url: me?['avatar'] != null ? app.media(me!['avatar'] as String) : null, name: first ?? 'ش', size: 46),
-                const SizedBox(width: 10),
-                Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(greet, style: TextStyle(color: context.pal.muted, fontSize: 13, fontWeight: FontWeight.w600)),
-                  ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.3), child: FitText(first ?? s.t('home.guest'), style: context.tt.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
-                ]),
-              ]),
-            ),
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 4),
+      child: Row(children: [
+        Expanded(
+          child: Pressable(
+            onTap: me == null ? () => openTarget(context, 'open_login') : () => openTarget(context, 'open_account'),
+            glow: false,
+            child: Row(children: [
+              Avatar(url: me?['avatar'] != null ? app.privateFile(me!['avatar'] as String) : null, headers: app.authHeaders, name: first ?? 'ش', size: 50),
+              const SizedBox(width: 12),
+              Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(hour < 12 ? s.t('home.morning') : s.t('home.evening'), style: TextStyle(color: context.pal.muted, fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.4)),
+                FitText(first ?? s.t('home.guest'), style: context.tt.titleLarge?.copyWith(fontSize: 19)),
+              ])),
+            ]),
           ),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 520),
-            switchInCurve: Curves.easeOutBack,
-            switchOutCurve: Curves.easeIn,
-            transitionBuilder: (c, a) => FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: 0.7, end: 1.0).animate(a), child: c)),
-            child: canContinue && _pill
-                ? Pressable(
-                    key: const ValueKey('pill'),
-                    onTap: () => openTarget(context, 'continue_learning'),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                      decoration: BoxDecoration(color: context.cs.primary, borderRadius: BorderRadius.circular(22), boxShadow: [BoxShadow(color: context.cs.primary.withValues(alpha: 0.3), blurRadius: 16, offset: const Offset(0, 6))]),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 20), const SizedBox(width: 4), Text(s.t('home.continue_learning'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13))]),
-                    ),
-                  )
-                : Pressable(key: const ValueKey('flame'), onTap: canContinue ? () => setState(() => _pill = true) : null, glow: false, child: const FlameLogo(height: 46)),
+        ),
+        const SizedBox(width: 12),
+        if (app.visible('home.notifications_btn'))
+          CircleButton(
+            icon: Icons.notifications_none_rounded,
+            size: 50,
+            tooltip: s.t('account.notifications'),
+            onTap: () async {
+              if (!app.signedIn) { showToast(context, s.t('home.login_needed')); return; }
+              await go(context, const NotificationsScreen());
+              app.refreshHome().catchError((_) {});
+            },
+            child: Stack(alignment: Alignment.center, children: [
+              const SizedBox.expand(),
+              const Icon(Icons.notifications_none_rounded, size: 26),
+              if (unread > 0) PositionedDirectional(top: 11, end: 12, child: Container(width: 11, height: 11, decoration: BoxDecoration(color: context.cs.primary, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.5)))),
+            ]),
           ),
-          if (app.visible('home.notifications_btn'))
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: Pressable(
-                onTap: () async {
-                  if (!app.signedIn) { showToast(context, s.t('home.login_needed')); return; }
-                  await go(context, const NotificationsScreen());
-                  app.refreshHome().catchError((_) {});
-                },
-                child: Container(
-                  width: 48, height: 48,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: context.pal.card, border: Border.all(color: context.pal.border)),
-                  child: Stack(alignment: Alignment.center, children: [
-                    const Icon(Icons.notifications_none_rounded, size: 26),
-                    if (unread > 0) PositionedDirectional(top: 9, end: 10, child: TweenAnimationBuilder<double>(tween: Tween(begin: 0, end: 1), duration: const Duration(milliseconds: 500), curve: Curves.elasticOut, builder: (_, v, _) => Transform.scale(scale: v, child: Container(width: 11, height: 11, decoration: BoxDecoration(color: context.cs.primary, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)))))),
-                  ]),
-                ),
-              ),
-            ),
-        ]),
-      ),
+      ]),
     );
   }
 }
@@ -277,13 +245,24 @@ class _BannersState extends State<_Banners> {
   }
 }
 
-/// Picks the price shown on cards: the student's last chosen currency when available.
+/// Price shown to the student: the currency the administration chose for this course, otherwise the
+/// one they paid with last, otherwise dollars.
 MapEntry<String, Map>? displayPrice(Map course) {
   final prices = (course['prices'] as Map?) ?? const {};
   if (prices.isEmpty) return null;
-  final pref = AppState.I.prefs.getString('currency');
-  final key = pref != null && prices.containsKey(pref) ? pref : (prices.containsKey('USD') ? 'USD' : prices.keys.first as String);
-  return MapEntry(key, prices[key] as Map);
+  for (final k in [course['displayCurrency'], AppState.I.prefs.getString('currency'), 'USD', prices.keys.first]) {
+    if (k is String && prices.containsKey(k)) return MapEntry(k, prices[k] as Map);
+  }
+  return null;
+}
+
+/// Bright, readable green for prices in both looks.
+Color priceGreen(BuildContext context) => context.isDark ? const Color(0xFF3FCF7F) : const Color(0xFF12934A);
+
+/// Text under the picture: the short card text, or the start of the full description.
+String cardText(BuildContext context, Map course) {
+  final short = context.s.pick(course['card']);
+  return short.isNotEmpty ? short : context.s.pick(course['summary']);
 }
 
 class CourseCard extends StatelessWidget {
@@ -295,89 +274,76 @@ class CourseCard extends StatelessWidget {
     final app = context.app;
     final s = context.s;
     final id = course['id'] as String;
-    final sub = app.subscription(id);
+    final state = app.subscription(id)?['state'] as String?;
     final order = app.openOrder(id);
     final price = displayPrice(course);
     final discount = (price?.value['discountPct'] as int?) ?? 0;
-    final hours = hoursLabel((course['totalSec'] as int?) ?? 0);
-    final state = sub?['state'] as String?;
-    final red = context.cs.primary;
+    void details() => go(context, CourseScreen(courseId: id));
 
     final (String label, VoidCallback action) = switch (state) {
       'active' => (s.t('home.continue'), () => go(context, LearnScreen(courseId: id))),
-      'expired' => (s.t('course.renew'), () => openCheckout(context, course, renew: true)),
-      _ when order != null && order['status'] == 'pending_review' => (s.t('home.pending'), () => go(context, CourseScreen(courseId: id))),
-      _ when order != null => (s.t('checkout.upload_receipt'), () => openOrderSheet(context, course, order)),
-      _ => (s.t('home.subscribe'), () => openCheckout(context, course)),
+      'expired' => (s.t('home.renew_short'), () => openCheckout(context, course, renew: true)),
+      _ when order != null && order['status'] == 'pending_review' => (s.t('home.pending_short'), details),
+      _ when order != null => (s.t('home.continue'), () => openOrderSheet(context, course, order)),
+      _ => (s.t('home.subscribe_short'), () {
+          if (!app.signedIn) { showToast(context, s.t('auth.guest_gate_body')); openTarget(context, 'open_login'); return; }
+          openCheckout(context, course);
+        }),
     };
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-      child: GlassCard(
-        padding: EdgeInsets.zero,
-        radius: 24,
-        onTap: () => state == 'active' ? go(context, LearnScreen(courseId: id)) : go(context, CourseScreen(courseId: id)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          AspectRatio(
-            aspectRatio: 16 / 9,
-            child: Stack(fit: StackFit.expand, children: [
-              Hero(tag: 'cover-$id', child: CourseCover(course: course)),
-              if (discount > 0 && state == null)
-                PositionedDirectional(top: 12, start: 12, child: Tag('${s.t('home.discount')} $discount%', solid: true)),
-              if (state == 'active') PositionedDirectional(top: 12, start: 12, child: Tag(s.t('home.subscribed'), color: context.pal.success, solid: true, icon: Icons.check_rounded)),
-              if (state == 'expired') PositionedDirectional(top: 12, start: 12, child: Tag(s.t('course.expired'), color: Colors.black87, solid: true)),
-            ]),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text(s.pick(course['title']), style: context.tt.titleLarge?.copyWith(fontSize: 21))),
-                Tag(s.t('level.${course['level'] ?? 'beginner'}'), color: context.cs.onSurface.withValues(alpha: 0.7)),
-              ]),
-              if (s.pick(course['summary']).isNotEmpty) ...[
-                const SizedBox(height: 6),
-                Text(s.pick(course['summary']), maxLines: 2, overflow: TextOverflow.ellipsis, style: context.tt.bodyMedium?.copyWith(color: context.pal.muted)),
-              ],
-              const SizedBox(height: 12),
-              Wrap(spacing: 16, runSpacing: 6, children: [
-                _Stat(icon: Icons.play_lesson_outlined, text: '${course['lessons']} ${s.t('home.lessons')}'),
-                _Stat(icon: Icons.schedule_rounded, text: '$hours ${s.t('home.hours')}'),
-                _Stat(icon: Icons.groups_2_outlined, child: Row(mainAxisSize: MainAxisSize.min, children: [CountUp(value: (course['beneficiaries'] as int?) ?? 0, style: const TextStyle(fontWeight: FontWeight.w700)), Text(' ${s.t('home.beneficiaries')}')])),
-              ]),
-              if (state == 'active') ...[
-                const SizedBox(height: 14),
-                ClipRRect(borderRadius: BorderRadius.circular(6), child: TweenAnimationBuilder<double>(tween: Tween(begin: 0, end: ((sub?['fill'] as num?) ?? 0).toDouble()), duration: const Duration(milliseconds: 900), curve: Curves.easeOutCubic, builder: (_, v, _) => LinearProgressIndicator(value: v, minHeight: 6, color: context.pal.success))),
-              ],
-              const SizedBox(height: 16),
-              Row(children: [
-                if (price != null && state == null) Expanded(
-                  child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
-                    Text(money(price.value['price'] as int, price.key, ar: s.ar), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: red)),
-                    if (price.value['compare'] != null) Text(money(price.value['compare'] as int, price.key, ar: s.ar), style: TextStyle(fontSize: 15, color: context.pal.muted, decoration: TextDecoration.lineThrough)),
-                  ]),
-                ) else const Spacer(),
-                SizedBox(width: 150, child: PrimaryButton(label: label, height: 48, onPressed: () { if (!app.signedIn && state == null) { showToast(context, s.t('auth.guest_gate_body')); openTarget(context, 'open_login'); return; } action(); })),
-              ]),
-            ]),
-          ),
-        ]),
+    final showPrice = price != null && state != 'active' && order == null;
+    final amount = price == null ? 0 : (state == 'expired' ? (price.value['renew'] ?? price.value['price']) : price.value['price']) as int;
+    final button = Pressable(
+      onTap: action,
+      radius: 12,
+      child: Container(
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: context.cs.primary, borderRadius: BorderRadius.circular(12)),
+        child: FitText(label, alignment: Alignment.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5)),
       ),
     );
-  }
-}
 
-class _Stat extends StatelessWidget {
-  const _Stat({required this.icon, this.text, this.child});
-  final IconData icon;
-  final String? text;
-  final Widget? child;
-  @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, size: 18, color: context.pal.muted),
-        const SizedBox(width: 5),
-        DefaultTextStyle.merge(style: TextStyle(color: context.cs.onSurface.withValues(alpha: 0.75), fontSize: 13.5, fontWeight: FontWeight.w600), child: child ?? Text(text ?? '')),
-      ]);
+    return GlassCard(
+      padding: const EdgeInsets.all(8),
+      radius: 22,
+      color: context.isDark ? null : Colors.white,
+      onTap: state == 'active' ? () => go(context, LearnScreen(courseId: id)) : details,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        AspectRatio(
+          aspectRatio: 1.12,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Stack(fit: StackFit.expand, children: [
+              Hero(tag: 'cover-$id', child: CourseCover(course: course)),
+              if (state == 'active') PositionedDirectional(top: 8, start: 8, child: Tag(s.t('home.subscribed'), color: context.pal.success, solid: true))
+              else if (state == 'expired') PositionedDirectional(top: 8, start: 8, child: Tag(s.t('course.expired'), color: Colors.black87, solid: true))
+              else if (discount > 0) PositionedDirectional(top: 8, start: 8, child: Tag('${s.t('home.discount')} $discount%', solid: true)),
+            ]),
+          ),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(s.pick(course['title']), maxLines: 2, overflow: TextOverflow.ellipsis, style: context.tt.titleMedium?.copyWith(fontSize: 15.5, fontWeight: FontWeight.w800, height: 1.35)),
+              const SizedBox(height: 4),
+              Text(cardText(context, course), maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.pal.muted, fontSize: 12.5, height: 1.5)),
+              const Spacer(),
+              const SizedBox(height: 10),
+              if (showPrice)
+                Row(children: [
+                  button,
+                  const SizedBox(width: 8),
+                  Expanded(child: FitText(money(amount, price.key, ar: s.ar), alignment: AlignmentDirectional.centerEnd, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: priceGreen(context)))),
+                ])
+              else button,
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
 }
 
 /// Course cover image, or a branded gradient with the course icon when none was uploaded.
@@ -398,144 +364,12 @@ class CourseCover extends StatelessWidget {
   }
 }
 
-/// Packages (categories) as colour-coded cards in the identity palette; «الكل» first.
-class _Packages extends StatelessWidget {
-  const _Packages({required this.cats, required this.selected, required this.onSelect});
-  final List<Map> cats;
-  final String selected;
-  final ValueChanged<String> onSelect;
-
-  static const _palettes = [
-    [Color(0xFFE0452B), Color(0xFFA00102)],
-    [Color(0xFF2B2B33), Color(0xFF0E0E12)],
-    [Color(0xFFA00102), Color(0xFF5A0001)],
-    [Color(0xFFC8553D), Color(0xFF7A1F12)],
-    [Color(0xFF6B0F1A), Color(0xFF2A0508)],
-  ];
-
-  static IconData _icon(String name) {
-    if (name.contains('تسويق') || name.toLowerCase().contains('market')) return Icons.campaign_rounded;
-    if (name.contains('صين') || name.contains('لغ') || name.toLowerCase().contains('chinese') || name.toLowerCase().contains('language')) return Icons.translate_rounded;
-    if (name.contains('تجار') || name.toLowerCase().contains('commerce')) return Icons.shopping_bag_rounded;
-    if (name.contains('برمج') || name.toLowerCase().contains('code')) return Icons.code_rounded;
-    if (name.contains('تصميم') || name.toLowerCase().contains('design')) return Icons.palette_rounded;
-    return Icons.auto_stories_rounded;
-  }
-
+/// Always there under the courses, also after the floating Farouq was dragged away.
+class _FarouqButton extends StatelessWidget {
+  const _FarouqButton();
   @override
-  Widget build(BuildContext context) {
-    final app = context.app;
-    final s = context.s;
-    final items = <(String, String, IconData, List<Color>, int)>[
-      ('', s.t('home.all'), Icons.local_fire_department_rounded, [context.isDark ? const Color(0xFF1C1C21) : Colors.white, context.isDark ? const Color(0xFF121215) : const Color(0xFFF7F1F1)], app.courses.length),
-      for (var i = 0; i < cats.length; i++)
-        (cats[i]['id'] as String, s.pick(cats[i]['name']), _icon(s.pick(cats[i]['name'])), _palettes[i % _palettes.length], app.courses.where((c) => c['categoryId'] == cats[i]['id']).length),
-    ];
-    return SizedBox(
-      height: 112,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-        itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 12),
-        itemBuilder: (context, i) {
-          final it = items[i];
-          final on = it.$1 == selected;
-          final light = i == 0;
-          final fg = light ? context.cs.primary : Colors.white;
-          return Reveal(
-            delayMs: 40 * i.clamp(0, 6),
-            offset: 10,
-            child: Pressable(
-              onTap: () => onSelect(it.$1),
-              radius: 22,
-              child: AnimatedScale(
-                scale: on ? 1.0 : 0.94,
-                duration: const Duration(milliseconds: 280),
-                curve: Curves.easeOutBack,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 280),
-                  width: 132,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(22),
-                    gradient: LinearGradient(begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: it.$4),
-                    border: Border.all(color: on ? (light ? context.cs.primary : Colors.white) : context.pal.border, width: on ? 2 : 1),
-                    boxShadow: [BoxShadow(color: (light ? Colors.black : it.$4.last).withValues(alpha: on ? 0.3 : 0.12), blurRadius: on ? 18 : 10, offset: const Offset(0, 6))],
-                  ),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
-                      Container(width: 34, height: 34, decoration: BoxDecoration(color: (light ? context.cs.primary : Colors.white).withValues(alpha: 0.14), borderRadius: BorderRadius.circular(11)), child: Icon(it.$3, color: fg, size: 20)),
-                      const Spacer(),
-                      AnimatedOpacity(opacity: on ? 1 : 0, duration: const Duration(milliseconds: 200), child: Icon(Icons.check_circle_rounded, color: fg, size: 18)),
-                    ]),
-                    const Spacer(),
-                    FitText(it.$2, style: TextStyle(color: light ? context.cs.onSurface : Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
-                    Text('${it.$5} ${s.t('home.courses_count')}', style: TextStyle(color: (light ? context.cs.onSurface : Colors.white).withValues(alpha: 0.65), fontSize: 12, fontWeight: FontWeight.w600)),
-                  ]),
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// Compact Farouq strip: breathing ring around the avatar and «typing» dots.
-class _FarouqCard extends StatefulWidget {
-  const _FarouqCard();
-  @override
-  State<_FarouqCard> createState() => _FarouqCardState();
-}
-
-class _FarouqCardState extends State<_FarouqCard> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400))..repeat();
-  @override
-  void dispose() { _c.dispose(); super.dispose(); }
-  @override
-  Widget build(BuildContext context) {
-    final app = context.app;
-    final s = context.s;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
-      child: GlassCard(
-        onTap: () => openFarouqPicker(context),
-        radius: 22,
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-        child: Row(children: [
-          AnimatedBuilder(
-            animation: _c,
-            builder: (context, child) => Container(
-              padding: const EdgeInsets.all(2.5),
-              decoration: BoxDecoration(shape: BoxShape.circle, gradient: SweepGradient(transform: GradientRotation(_c.value * 6.283), colors: const [kFlameEmber, kFlameRed, kFlameDeep, kFlameEmber])),
-              child: child,
-            ),
-            child: Container(padding: const EdgeInsets.all(2), decoration: BoxDecoration(shape: BoxShape.circle, color: context.pal.card), child: FarouqAvatar(photo: app.catalog['farouqPhoto'] as String?, size: 40)),
-          ),
-          const SizedBox(width: 12),
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Row(children: [
-              Text(s.t('farouq.title'), style: context.tt.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
-              const SizedBox(width: 8),
-              AnimatedBuilder(animation: _c, builder: (_, _) => ThreeDots(wave: (_c.value * 2) % 1, size: 5)),
-            ]),
-            FitText(s.t('farouq.home_hint'), style: TextStyle(color: context.pal.muted, fontWeight: FontWeight.w600, fontSize: 12.5)),
-          ])),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(gradient: const LinearGradient(colors: [kFlameEmber, kFlameRed]), borderRadius: BorderRadius.circular(14), boxShadow: [BoxShadow(color: kFlameRed.withValues(alpha: 0.3), blurRadius: 10, offset: const Offset(0, 4))]),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.chat_bubble_rounded, color: Colors.white, size: 15),
-              const SizedBox(width: 6),
-              Text(s.t('farouq.cta'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5)),
-            ]),
-          ),
-        ]),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+        child: SoftButton(label: context.t('farouq.cta'), height: 58, foreground: context.cs.primary, leading: Icon(Icons.forum_outlined, color: context.cs.primary), onPressed: () => openFarouqHome(context)),
+      );
 }

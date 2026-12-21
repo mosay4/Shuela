@@ -10,6 +10,7 @@ import 'learn.dart';
 import 'notifications.dart';
 import 'shell.dart';
 import 'support.dart';
+import 'transfer.dart';
 import 'exam.dart';
 import 'certificates.dart';
 
@@ -26,9 +27,13 @@ Future<void> openTarget(BuildContext context, String? target) async {
       if (app.subscription(id) != null) { await go(context, LearnScreen(courseId: id)); } else { await go(context, CourseScreen(courseId: id)); }
     case 'learn':
       await go(context, LearnScreen(courseId: id));
+    case 'course_details':
+      await go(context, CourseScreen(courseId: id));
     case 'category':
-    case 'open_category':
-      ShellController.of(context)?.selectTab(0, category: id);
+    case 'open_category': // packages were removed from the app: older banners land on the course list
+      ShellController.of(context)?.selectTab(0);
+    case 'transfer':
+      await openTransfer(context);
     case 'my_courses':
     case 'open_my_courses':
       ShellController.of(context)?.selectTab(1);
@@ -42,7 +47,7 @@ Future<void> openTarget(BuildContext context, String? target) async {
       await go(context, const SupportScreen());
     case 'farouq':
     case 'open_farouq':
-      await openFarouqPicker(context);
+      await openFarouqHome(context);
     case 'notifications':
     case 'open_notifications':
       await go(context, const NotificationsScreen());

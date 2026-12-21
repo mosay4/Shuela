@@ -48,8 +48,13 @@ export async function writeReview(c: Ctx, courseId: string, b: any) {
   const stars = v.int(b.stars, 'stars', { min: 1, max: 5 });
   const body = v.optStr(b.body, 'body', 1500) ?? '';
   const t = c.deps.clock.now();
+  const before = await c.deps.db.get('SELECT 1 FROM reviews WHERE course_id = ? AND user_id = ?', [courseId, c.user!.id]);
   await c.deps.db.run(`INSERT INTO reviews(id,course_id,user_id,stars,body,created_at,updated_at) VALUES (?,?,?,?,?,?,?)
     ON CONFLICT(course_id,user_id) DO UPDATE SET stars = excluded.stars, body = excluded.body, updated_at = excluded.updated_at`, [newId(), courseId, c.user!.id, stars, body, t, t]);
   await bumpCatalog(c.deps);
+  if (!before) {
+    const co = await c.deps.db.get<any>('SELECT title_ar FROM courses WHERE id = ?', [courseId]);
+    await notifyAdmins(c.deps, 'review', `تقييم جديد ${'★'.repeat(stars)}`, `${c.user!.fullName} — ${co?.title_ar ?? ''}${body ? `: ${body.slice(0, 80)}` : ''}`, `courses/${courseId}/reviews`);
+  }
   return { ok: true };
 }

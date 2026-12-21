@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Plain background only: the flame itself fades in softly from Flutter (screens/splash.dart). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item><color android:color="#F1F2F6" /></item>
-    <item><bitmap android:gravity="center" android:src="@mipmap/ic_launcher_foreground" /></item>
+    <item><color android:color="@color/splash_background" /></item>
 </layer-list>

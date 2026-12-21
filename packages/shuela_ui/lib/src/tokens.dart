@@ -39,18 +39,13 @@ class ShuelaTokens {
     this.ambientIntensity = 1.0,
     this.ambientSpeed = 1.0,
     this.pageMs = 420,
-    this.splashFirstMs = 2000,
-    this.splashWelcomeMs = 1800,
-    this.splashLaterMs = 2000,
-    this.flameSwapFirstMs = 4000,
-    this.flameSwapEveryMs = 7000,
   });
 
   final Color lightBg, lightPrimary, lightText, lightCard, darkBg, darkPrimary, darkText, darkCard, success;
   final double radius, borderOpacity, shadowOpacity, ambientIntensity, ambientSpeed;
   final String fontFamily;
   final bool ambientEnabled;
-  final int pageMs, splashFirstMs, splashWelcomeMs, splashLaterMs, flameSwapFirstMs, flameSwapEveryMs;
+  final int pageMs;
 
   factory ShuelaTokens.fromConfig(Map<String, dynamic>? t) {
     const d = ShuelaTokens();
@@ -75,11 +70,6 @@ class ShuelaTokens {
       ambientIntensity: n('ambient.intensity', 1).clamp(0, 2),
       ambientSpeed: n('ambient.speed', 1).clamp(0, 3),
       pageMs: i('motion.pageMs', d.pageMs).clamp(150, 900),
-      splashFirstMs: i('splash.firstMs', d.splashFirstMs).clamp(800, 4000),
-      splashWelcomeMs: i('splash.welcomeMs', d.splashWelcomeMs).clamp(600, 2000),
-      splashLaterMs: i('splash.laterMs', d.splashLaterMs).clamp(600, 4000),
-      flameSwapFirstMs: i('home.flameSwapFirstMs', d.flameSwapFirstMs).clamp(3000, 5000),
-      flameSwapEveryMs: i('home.flameSwapEveryMs', d.flameSwapEveryMs).clamp(5000, 10000),
     );
   }
 

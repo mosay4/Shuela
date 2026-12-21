@@ -87,7 +87,7 @@ class FlameLogo extends StatelessWidget {
 const double kWordmarkConnector = 0.22;
 
 /// App name with the flame standing in for the letter ع: شـ🔥ـلـه (the logo appears once, inside
-/// the name). Matches the last frame of [AnimatedWordmark].
+/// the name).
 class ShuelaWordmark extends StatelessWidget {
   const ShuelaWordmark({super.key, this.fontSize = 40, this.color, this.flameColor});
   final double fontSize;

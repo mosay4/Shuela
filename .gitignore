@@ -21,3 +21,4 @@ build/
 _spec/
 secrets/
 .env
+__pycache__/

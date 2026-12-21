@@ -15,10 +15,11 @@ import { audit, auditStmt, parse } from './audit.ts';
 import { bumpCatalog, courseDetail } from './catalog.ts';
 import { saveUpload } from './files.ts';
 import { indexLesson } from './farouq.ts';
+import { notifyUser } from './notify.ts';
 
 const now = (c: Ctx) => c.deps.clock.now();
 const bilingual = (b: any, k: string, max = 200, optionalEn = true) => ({ ar: v.str(b[`${k}Ar`], `${k}Ar`, { max }), en: optionalEn ? (v.optStr(b[`${k}En`], `${k}En`, max) ?? '') : v.str(b[`${k}En`], `${k}En`, { max }) });
-const items = (x: any) => (Array.isArray(x) ? x.slice(0, 30).map((i: any) => ({ ar: v.str(i.ar, 'item', { max: 300 }), en: v.optStr(i.en, 'item', 300) ?? '' })) : []);
+const items = (x: any) => (Array.isArray(x) ? x.slice(0, 30).map((i: any) => (typeof i === 'string' ? { ar: i } : i)).map((i: any) => ({ ar: v.str(i.ar, 'item', { max: 300 }), en: v.optStr(i.en, 'item', 300) ?? '' })) : []);
 
 // ── Categories & instructors ──
 export async function listCategories(c: Ctx) {
@@ -77,7 +78,8 @@ export async function listCourses(c: Ctx) {
       c.category_id AS categoryId, c.level, c.updated_at AS updatedAt,
       (SELECT COUNT(*) FROM lessons l WHERE l.course_id = c.id AND l.deleted_at IS NULL) AS lessons,
       (SELECT COUNT(*) FROM subscriptions s WHERE s.course_id = c.id AND s.ends_at > ?) AS activeSubs,
-      (SELECT COUNT(DISTINCT user_id) FROM subscriptions s WHERE s.course_id = c.id) AS beneficiaries
+      (SELECT COUNT(DISTINCT user_id) FROM subscriptions s WHERE s.course_id = c.id) AS beneficiaries,
+      (SELECT COUNT(*) FROM reviews r WHERE r.course_id = c.id) AS reviews, (SELECT ROUND(AVG(stars), 1) FROM reviews r WHERE r.course_id = c.id AND r.status = 'visible') AS rating
     FROM courses c ORDER BY c.deleted_at IS NOT NULL, c.sort, c.created_at`, [now(c)]);
 }
 
@@ -88,13 +90,13 @@ export async function getCourse(c: Ctx, id: string) {
   const sections = await c.deps.db.all<any>('SELECT id, title_ar AS titleAr, title_en AS titleEn, sort, deleted_at AS deletedAt FROM sections WHERE course_id = ? ORDER BY sort, created_at', [id]);
   const lessons = await c.deps.db.all<any>(`SELECT id, section_id AS sectionId, title_ar AS titleAr, title_en AS titleEn, description_ar AS descriptionAr, description_en AS descriptionEn,
      duration_sec AS durationSec, thumb_file AS thumb, video_kind AS videoKind, video_ref AS videoRef, video_version AS videoVersion, is_required AS isRequired, sort, deleted_at AS deletedAt,
-     length(transcript) AS transcriptChars,
+     short_ar AS shortAr, short_en AS shortEn, transcript, length(transcript) AS transcriptChars,
      (SELECT COUNT(*) FROM progress p WHERE p.lesson_id = lessons.id) AS learners
      FROM lessons WHERE course_id = ? ORDER BY sort, created_at`, [id]);
   const atts = await c.deps.db.all<any>('SELECT a.id, a.lesson_id AS lessonId, a.title, a.allow_download AS allowDownload, a.deleted_at AS deletedAt, f.mime, f.size FROM attachments a JOIN files f ON f.id = a.file_id WHERE a.lesson_id IN (SELECT id FROM lessons WHERE course_id = ?) ORDER BY a.sort', [id]);
   const adj = await c.deps.db.all('SELECT id, delta, reason, import_ref AS importRef, created_by AS createdBy, created_at AS createdAt FROM beneficiary_adjustments WHERE course_id = ? ORDER BY created_at DESC', [id]);
   return {
-    id: co.id, titleAr: co.title_ar, titleEn: co.title_en, summaryAr: co.summary_ar, summaryEn: co.summary_en, outcomes: parse(co.outcomes, []), features: parse(co.features, []),
+    id: co.id, titleAr: co.title_ar, titleEn: co.title_en, summaryAr: co.summary_ar, summaryEn: co.summary_en, cardAr: co.card_ar, cardEn: co.card_en, displayCurrency: co.display_currency, outcomes: parse(co.outcomes, []), features: parse(co.features, []),
     level: co.level, cover: co.cover_file, icon: co.icon, status: co.status, publishAt: co.publish_at, categoryId: co.category_id, instructorId: co.instructor_id,
     durationDays: co.duration_days, deletedAt: co.deleted_at, prices, sections: sections.map((s) => ({ ...s, lessons: lessons.filter((l) => l.sectionId === s.id).map((l) => ({ ...l, attachments: atts.filter((a) => a.lessonId === l.id) })) })),
     beneficiaryAdjustments: adj,
@@ -109,15 +111,16 @@ export async function saveCourse(c: Ctx, id: string | null, b: any) {
     v.oneOf(b.level, 'level', ['beginner', 'intermediate', 'advanced'] as const, 'beginner'),
     v.optStr(b.categoryId, 'categoryId', 40), v.optStr(b.instructorId, 'instructorId', 40), v.optStr(b.cover, 'cover', 40), v.optStr(b.icon, 'icon', 40),
     b.durationDays ? v.int(b.durationDays, 'durationDays', { min: 1, max: 3650 }) : null,
+    v.optStr(b.cardAr, 'cardAr', 160) ?? '', v.optStr(b.cardEn, 'cardEn', 160) ?? '',
   ];
   const t = now(c);
   if (id) {
-    const r = await c.deps.db.run('UPDATE courses SET title_ar=?, title_en=?, summary_ar=?, summary_en=?, outcomes=?, features=?, level=?, category_id=?, instructor_id=?, cover_file=?, icon=?, duration_days=?, updated_at=? WHERE id = ?', [...fields, t, id]);
+    const r = await c.deps.db.run('UPDATE courses SET title_ar=?, title_en=?, summary_ar=?, summary_en=?, outcomes=?, features=?, level=?, category_id=?, instructor_id=?, cover_file=?, icon=?, duration_days=?, card_ar=?, card_en=?, updated_at=? WHERE id = ?', [...fields, t, id]);
     if (!r.changes) throw notFound();
   } else {
     id = newId();
     const max = await c.deps.db.get<{ m: number }>('SELECT COALESCE(MAX(sort),0) m FROM courses');
-    await c.deps.db.run('INSERT INTO courses(id,title_ar,title_en,summary_ar,summary_en,outcomes,features,level,category_id,instructor_id,cover_file,icon,duration_days,sort,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    await c.deps.db.run('INSERT INTO courses(id,title_ar,title_en,summary_ar,summary_en,outcomes,features,level,category_id,instructor_id,cover_file,icon,duration_days,card_ar,card_en,sort,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       [id, ...fields, (max?.m ?? 0) + 1, 'draft', t, t]);
   }
   await audit(c, 'course.save', 'course', id, { title });
@@ -134,6 +137,11 @@ export async function setPrices(c: Ctx, id: string, b: any) {
     const compare = p.compare ? v.int(p.compare, 'compare', { min: 0 }) : null;
     if (compare !== null && compare < price) throw bad('compare_lower', 'السعر قبل الخصم يجب أن يكون أكبر من السعر النهائي');
     stmts.push({ sql: 'INSERT INTO course_prices(course_id,currency,price_minor,compare_minor,renew_minor) VALUES (?,?,?,?,?)', params: [id, currency, price, compare, renew] });
+  }
+  if (b.displayCurrency !== undefined) {
+    const cur = b.displayCurrency ? v.oneOf(b.displayCurrency, 'displayCurrency', v.CURRENCIES) : null;
+    if (cur && !b.prices.some((p: any) => p.currency === cur)) throw bad('display_currency_no_price', 'اكتب سعرًا للعملة التي اخترت ظهورها');
+    stmts.push({ sql: 'UPDATE courses SET display_currency = ? WHERE id = ?', params: [cur, id] });
   }
   stmts.push(auditStmt(c, 'course.prices', 'course', id, b.prices));
   await c.deps.db.batch(stmts);
@@ -193,19 +201,20 @@ export async function saveLesson(c: Ctx, courseId: string, id: string | null, b:
   const sectionId = v.str(b.sectionId, 'sectionId', { max: 40 });
   if (!(await c.deps.db.get('SELECT 1 FROM sections WHERE id = ? AND course_id = ?', [sectionId, courseId]))) throw bad('section_invalid');
   const descAr = v.optStr(b.descriptionAr, 'descriptionAr', 4000) ?? '', descEn = v.optStr(b.descriptionEn, 'descriptionEn', 4000) ?? '';
+  const shortAr = v.optStr(b.shortAr, 'shortAr', 200) ?? '', shortEn = v.optStr(b.shortEn, 'shortEn', 200) ?? '';
   const duration = b.durationSec ? v.int(b.durationSec, 'durationSec', { min: 0, max: 6 * 3600 }) : 0;
   const thumb = v.optStr(b.thumb, 'thumb', 40);
   const required = v.bool(b.isRequired, true) ? 1 : 0;
   const t = now(c);
   if (id) {
-    const r = await c.deps.db.run('UPDATE lessons SET section_id=?, title_ar=?, title_en=?, description_ar=?, description_en=?, duration_sec=CASE WHEN ? > 0 THEN ? ELSE duration_sec END, thumb_file=?, is_required=?, updated_at=? WHERE id = ? AND course_id = ?',
-      [sectionId, title.ar, title.en, descAr, descEn, duration, duration, thumb, required, t, id, courseId]);
+    const r = await c.deps.db.run('UPDATE lessons SET section_id=?, title_ar=?, title_en=?, short_ar=?, short_en=?, description_ar=?, description_en=?, duration_sec=CASE WHEN ? > 0 THEN ? ELSE duration_sec END, thumb_file=?, is_required=?, updated_at=? WHERE id = ? AND course_id = ?',
+      [sectionId, title.ar, title.en, shortAr, shortEn, descAr, descEn, duration, duration, thumb, required, t, id, courseId]);
     if (!r.changes) throw notFound();
   } else {
     id = newId();
     const max = await c.deps.db.get<{ m: number }>('SELECT COALESCE(MAX(sort),0) m FROM lessons WHERE section_id = ?', [sectionId]);
-    await c.deps.db.run('INSERT INTO lessons(id,course_id,section_id,title_ar,title_en,description_ar,description_en,duration_sec,thumb_file,is_required,sort,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      [id, courseId, sectionId, title.ar, title.en, descAr, descEn, duration, thumb, required, (max?.m ?? 0) + 1, t, t]);
+    await c.deps.db.run('INSERT INTO lessons(id,course_id,section_id,title_ar,title_en,short_ar,short_en,description_ar,description_en,duration_sec,thumb_file,is_required,sort,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      [id, courseId, sectionId, title.ar, title.en, shortAr, shortEn, descAr, descEn, duration, thumb, required, (max?.m ?? 0) + 1, t, t]);
   }
   if (b.transcript !== undefined) {
     const transcript = v.optStr(b.transcript, 'transcript', 200_000) ?? '';
@@ -308,7 +317,20 @@ export async function moderateReview(c: Ctx, id: string, b: any) {
   const reply = b.reply !== undefined ? v.optStr(b.reply, 'reply', 1000) : undefined;
   if (status) await c.deps.db.run('UPDATE reviews SET status = ?, updated_at = ? WHERE id = ?', [status, now(c), id]);
   if (reply !== undefined) await c.deps.db.run('UPDATE reviews SET reply = ?, replied_by = ?, updated_at = ? WHERE id = ?', [reply, c.admin!.id, now(c), id]);
+  if (reply) {
+    const r = await c.deps.db.get<any>('SELECT r.user_id, r.course_id, c.title_ar FROM reviews r JOIN courses c ON c.id = r.course_id WHERE r.id = ?', [id]);
+    if (r) await notifyUser(c.deps, r.user_id, 'review', 'رد على تقييمك', `«${r.title_ar}»: ${reply.slice(0, 120)}`, `course_details:${r.course_id}`);
+  }
   await audit(c, 'review.moderate', 'review', id, { status, reply });
+  await bumpCatalog(c.deps);
+  return { ok: true };
+}
+
+/** Removes a review for good; the student may write a new one. */
+export async function deleteReview(c: Ctx, id: string) {
+  const r = await c.deps.db.get<any>('SELECT course_id, user_id, stars, body FROM reviews WHERE id = ?', [id]);
+  if (!r) throw notFound();
+  await c.deps.db.batch([{ sql: 'DELETE FROM reviews WHERE id = ?', params: [id] }, auditStmt(c, 'review.delete', 'review', id, r)]);
   await bumpCatalog(c.deps);
   return { ok: true };
 }

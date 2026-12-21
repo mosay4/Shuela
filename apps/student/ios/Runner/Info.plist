@@ -8,6 +8,10 @@
 	<string>ar</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>نحتاج إلى الوصول للصور لرفع سند الدفع أو صورتك الشخصية أو صورة للدعم الفني.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>للتحدث مع فاروق بصوتك</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>لتحويل كلامك إلى رسالة لفاروق</string>
 	<key>NSCameraUsageDescription</key>
 	<string>نحتاج إلى الكاميرا لتصوير سند الدفع أو صورتك الشخصية.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

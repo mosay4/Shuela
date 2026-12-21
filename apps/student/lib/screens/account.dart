@@ -90,7 +90,7 @@ class AccountScreen extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(child: Text(s.pick(app.course(x['courseId'] as String)?['title']), maxLines: 2, style: const TextStyle(fontWeight: FontWeight.w700))),
               const SizedBox(width: 8),
-              Flexible(child: FitText(x['state'] == 'active' ? '${s.t('account.active_until')} ${date(x['endsAt'] as int, ar: s.ar)}' : s.t('course.expired'), alignment: AlignmentDirectional.centerEnd, style: TextStyle(color: context.pal.muted, fontSize: 12.5))),
+              Flexible(child: FitText(x['state'] == 'active' ? '${s.t('learn.remaining')} ${timeLeft(x['endsAt'] as int, app.now, ar: s.ar)}' : s.t('course.expired'), alignment: AlignmentDirectional.centerEnd, style: TextStyle(color: context.pal.muted, fontSize: 12.5))),
             ])),
           ])),
         ],

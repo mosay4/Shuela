@@ -12,6 +12,7 @@ import 'package:video_player/video_player.dart';
 import '../core/app_state.dart';
 import '../core/native.dart';
 import 'farouq.dart';
+import 'learn.dart';
 
 class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key, required this.courseId, required this.lessons, required this.startLessonId});
@@ -31,7 +32,8 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   String? _error;
   double _speed = 1;
   Timer? _hide, _sample, _flush, _renew, _wmMove, _capture;
-  bool _saved = false;
+  bool _saved = false, _more = false;
+  ({int sec, String lessonId, String title})? _ask; // the open «explain» chat and its moment
   Alignment _wmAlign = const Alignment(0.6, -0.6);
   int? _seekFlash; // -10 / +10 indicator
 
@@ -235,13 +237,14 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   void _explain() {
     final pos = _vc?.value.position.inSeconds ?? 0;
     _vc?.pause();
-    openFarouq(context, widget.courseId, lessonId: _lesson['id'] as String, atSec: pos, lessonTitle: context.s.pick(_lesson['title']), prompt: context.t('farouq.explain_prompt'), onBackToMoment: (sec) { _vc?.seekTo(Duration(seconds: sec)); _vc?.play(); });
+    if (_fullscreen) _setFullscreen(false);
+    setState(() { _controls = true; _ask = (sec: pos, lessonId: _lesson['id'] as String, title: context.s.pick(_lesson['title'])); });
   }
 
   Future<void> _goto(int i) async {
     if (i < 0 || i >= widget.lessons.length) return;
     await _flushNow();
-    setState(() => _index = i);
+    setState(() { _index = i; _more = false; _ask = null; });
     _open();
   }
 
@@ -293,6 +296,24 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
           duration: const Duration(milliseconds: 250),
           child: IgnorePointer(ignoring: !_controls && !_locked, child: _locked ? _lockedOverlay(context) : _overlay(context)),
         ),
+        // «اشرح لي يا فاروق ؟» lives inside the video, in its top corner, and never hides with the controls.
+        if (vc != null && !_locked && _ask == null && AppState.I.visible('player.explain_btn'))
+          PositionedDirectional(
+            top: _fullscreen ? 14 : 10, end: _fullscreen ? 18 : 10,
+            child: Pressable(
+              onTap: _explain,
+              radius: 14,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(color: const Color(0xB3000000), borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white24)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.help_outline_rounded, color: Colors.white, size: 19),
+                  const SizedBox(width: 6),
+                  Text(s.t('player.explain'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5)),
+                ]),
+              ),
+            ),
+          ),
       ]),
     );
   }
@@ -317,25 +338,25 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     return DecoratedBox(
       decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x88000000), Color(0x00000000), Color(0x00000000), Color(0xAA000000)], stops: [0, 0.25, 0.6, 1])),
       child: Column(children: [
-        Row(children: [
-          IconButton(onPressed: () => _fullscreen ? _setFullscreen(false) : Navigator.maybePop(context), icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white)),
-          Expanded(child: Text(s.pick(_lesson['title']), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
+        SizedBox(height: 48, child: Row(children: [
+          if (_fullscreen) IconButton(tooltip: s.t('common.back'), onPressed: () => _setFullscreen(false), icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white)),
           PopupMenuButton<double>(
             tooltip: s.t('player.speed'),
             initialValue: _speed,
-            icon: Row(mainAxisSize: MainAxisSize.min, children: [const Icon(Icons.speed_rounded, color: Colors.white), const SizedBox(width: 4), Text('${_speed}x', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700))]),
+            icon: const Icon(Icons.speed_rounded, color: Colors.white),
             onSelected: (x) { setState(() => _speed = x); _vc?.setPlaybackSpeed(x); },
             itemBuilder: (_) => [for (final x in [0.75, 1.0, 1.25, 1.5, 1.75, 2.0]) PopupMenuItem(value: x, child: Text('${x}x'))],
           ),
           IconButton(tooltip: s.t('player.lock'), onPressed: () => setState(() => _locked = true), icon: const Icon(Icons.lock_open_rounded, color: Colors.white)),
-        ]),
+          if (_fullscreen) Expanded(child: Padding(padding: const EdgeInsetsDirectional.only(end: 180), child: Text(s.pick(_lesson['title']), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)))),
+        ])),
         const Spacer(),
         Row(mainAxisAlignment: MainAxisAlignment.center, textDirection: TextDirection.ltr, children: [
           IconButton(iconSize: 36, onPressed: () => _seekBy(-10), icon: const Icon(Icons.replay_10_rounded, color: Colors.white)),
           const SizedBox(width: 18),
           Pressable(
             onTap: () { playing ? _vc?.pause() : _vc?.play(); _autoHide(); },
-            child: Container(width: 68, height: 68, decoration: BoxDecoration(color: context.cs.primary, shape: BoxShape.circle, boxShadow: [BoxShadow(color: context.cs.primary.withValues(alpha: 0.5), blurRadius: 20)]), child: AnimatedSwitcher(duration: const Duration(milliseconds: 200), child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, key: ValueKey(playing), color: Colors.white, size: 40))),
+            child: Container(width: 58, height: 58, decoration: BoxDecoration(color: context.cs.primary, shape: BoxShape.circle, boxShadow: [BoxShadow(color: context.cs.primary.withValues(alpha: 0.5), blurRadius: 20)]), child: AnimatedSwitcher(duration: const Duration(milliseconds: 200), child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, key: ValueKey(playing), color: Colors.white, size: 34))),
           ),
           const SizedBox(width: 18),
           IconButton(iconSize: 36, onPressed: () => _seekBy(10), icon: const Icon(Icons.forward_10_rounded, color: Colors.white)),
@@ -362,65 +383,119 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
 
   @override
   Widget build(BuildContext context) {
-    final app = context.app;
+    context.app; // rebuild with catalogue and language changes
     final s = context.s;
     if (_fullscreen) {
       return PopScope(canPop: false, onPopInvokedWithResult: (d, _) { if (!d) _setFullscreen(false); }, child: Scaffold(backgroundColor: Colors.black, body: _video(context)));
     }
+    final ask = _ask;
+    return PopScope(
+      canPop: ask == null,
+      onPopInvokedWithResult: (d, _) { if (!d) setState(() => _ask = null); },
+      child: Scaffold(
+        appBar: ShuelaTopBar(title: s.t('player.title')),
+        body: LayoutBuilder(builder: (context, box) {
+          // Phones lying on their side and small windows still leave room under the video.
+          final w = math.min(box.maxWidth - 28, box.maxHeight * 0.5 * 16 / 9);
+          return Column(children: [
+            Center(child: ClipRRect(borderRadius: BorderRadius.circular(20), child: SizedBox(width: w, height: w * 9 / 16, child: _video(context)))),
+            const SizedBox(height: 10),
+            Expanded(child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 320),
+              transitionBuilder: (c, a) => FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0, 0.08), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)), child: c)),
+              child: ask != null
+                  ? Container(
+                      key: ValueKey('ask-${ask.lessonId}-${ask.sec}'),
+                      decoration: BoxDecoration(color: context.isDark ? const Color(0xFF121215) : const Color(0xFFFAFAFB), borderRadius: const BorderRadius.vertical(top: Radius.circular(26)), boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 20)]),
+                      child: FarouqChat(
+                        courseId: widget.courseId, lessonId: ask.lessonId, atSec: ask.sec, lessonTitle: ask.title, prompt: s.t('farouq.explain_prompt'),
+                        onBackToMoment: (sec) { _vc?.seekTo(Duration(seconds: sec)); _vc?.play(); },
+                        onClose: () => setState(() => _ask = null),
+                      ),
+                    )
+                  : _details(context),
+            )),
+          ]);
+        }),
+      ),
+    );
+  }
+
+  Widget _details(BuildContext context) {
+    final app = context.app;
+    final s = context.s;
     final atts = ((_lesson['attachments'] as List?) ?? const []).cast<Map>();
-    return Scaffold(
-      floatingActionButton: app.visible('player.farouq_fab') ? FloatingActionButton(onPressed: _explain, backgroundColor: context.pal.card, elevation: 3, shape: const CircleBorder(), child: FarouqAvatar(photo: app.catalog['farouqPhoto'] as String?, size: 52)) : null,
-      body: Column(children: [
-        Container(color: Colors.black, child: SafeArea(bottom: false, child: AspectRatio(aspectRatio: 16 / 9, child: _video(context)))),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 18, 20, 100),
-            children: [
-              Text(s.pick(_lesson['title']), style: context.tt.titleLarge),
-              if (s.pick(_lesson['description']).isNotEmpty) ...[const SizedBox(height: 6), Text(s.pick(_lesson['description']), style: context.tt.bodyMedium?.copyWith(color: context.pal.muted))],
-              const SizedBox(height: 16),
-              if (app.visible('player.explain_btn')) PrimaryButton(label: s.t('player.explain'), icon: Icons.auto_stories_rounded, onPressed: _explain),
-              const SizedBox(height: 12),
-              Row(children: [
-                if (app.visible('player.save_btn')) Expanded(child: SoftButton(label: _saved ? s.t('player.saved') : s.t('player.save'), height: 50, foreground: _saved ? context.cs.primary : null, leading: Icon(_saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, color: _saved ? context.cs.primary : null), onPressed: _toggleSave)),
-                if (app.visible('player.save_btn') && app.visible('player.download_btn')) const SizedBox(width: 10),
-                if (app.visible('player.download_btn')) Expanded(child: SoftButton(label: s.t('player.download'), height: 50, leading: const Icon(Icons.download_rounded), onPressed: () => showToast(context, s.t('player.download_unavailable')))),
-              ]),
-              if (atts.isNotEmpty) ...[
-                SectionTitle(s.t('player.attachments'), padding: const EdgeInsets.only(top: 20, bottom: 8)),
-                for (final a in atts) Padding(padding: const EdgeInsets.only(bottom: 8), child: GlassCard(onTap: () => _openAttachment(a), padding: const EdgeInsets.all(14), child: Row(children: [
-                  Icon(a['mime'] == 'application/pdf' ? Icons.picture_as_pdf_rounded : Icons.insert_drive_file_rounded, color: context.cs.primary),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text((a['title'] as String?) ?? '', style: context.tt.titleSmall)),
-                  Text('${(((a['size'] as int?) ?? 0) / 1024 / 1024).toStringAsFixed(1)} MB', style: TextStyle(color: context.pal.muted, fontSize: 12)),
-                ]))),
-              ],
-              SectionTitle(s.t('learn.section_lessons'), padding: const EdgeInsets.only(top: 20, bottom: 8)),
-              for (var i = 0; i < widget.lessons.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: GlassCard(
-                    onTap: i == _index ? null : () => _goto(i),
-                    color: i == _index ? context.cs.primary.withValues(alpha: 0.08) : null,
-                    padding: const EdgeInsets.all(12),
-                    child: Row(children: [
-                      FillRing(fill: ((widget.lessons[i]['fill'] as num?) ?? 0).toDouble(), done: widget.lessons[i]['done'] == true, size: 24),
-                      const SizedBox(width: 12),
-                      Expanded(child: Text(s.pick(widget.lessons[i]['title']), style: TextStyle(fontWeight: i == _index ? FontWeight.w800 : FontWeight.w600))),
-                      if (i == _index) Icon(Icons.graphic_eq_rounded, color: context.cs.primary) else Text(clock((widget.lessons[i]['durationSec'] as int?) ?? 0), style: TextStyle(color: context.pal.muted, fontSize: 12)),
-                    ]),
-                  ),
-                ),
-              const SizedBox(height: 8),
-              Row(children: [
-                Expanded(child: SoftButton(label: s.t('player.prev'), height: 48, leading: const Icon(Icons.arrow_back_rounded), onPressed: _index > 0 ? () => _goto(_index - 1) : null)),
-                const SizedBox(width: 10),
-                Expanded(child: SoftButton(label: s.t('player.next'), height: 48, leading: const Icon(Icons.arrow_forward_rounded), onPressed: _index < widget.lessons.length - 1 ? () => _goto(_index + 1) : null)),
-              ]),
-            ],
-          ),
+    final full = s.pick(_lesson['description']);
+    final short = s.pick(_lesson['short']).isNotEmpty ? s.pick(_lesson['short']) : full;
+    final hasMore = full.isNotEmpty && full != short;
+    final next = [for (var i = _index + 1; i < widget.lessons.length; i++) i];
+    Widget row(int i) {
+      final l = widget.lessons[i];
+      final sub = s.pick(l['short']);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: GlassCard(
+          onTap: () => _goto(i),
+          color: context.isDark ? null : Colors.white,
+          padding: const EdgeInsets.all(10),
+          child: Row(children: [
+            LessonThumb(lesson: l, courseId: widget.courseId, width: 96),
+            const SizedBox(width: 12),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(s.pick(l['title']), maxLines: 2, overflow: TextOverflow.ellipsis, style: context.tt.titleMedium?.copyWith(fontSize: 15, height: 1.4)),
+              if (sub.isNotEmpty) Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.pal.muted, fontSize: 12.5, height: 1.5)),
+            ])),
+            if (l['done'] == true) Icon(Icons.check_circle_rounded, color: context.pal.success, size: 21),
+          ]),
         ),
-      ]),
+      );
+    }
+
+    return ListView(
+      key: ValueKey('details-$_index'),
+      padding: const EdgeInsets.fromLTRB(20, 6, 20, 40),
+      children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Text(s.pick(_lesson['title']), style: context.tt.titleLarge?.copyWith(fontSize: 20, height: 1.5))),
+          if (app.visible('player.save_btn')) IconButton(tooltip: _saved ? s.t('player.saved') : s.t('player.save'), onPressed: _toggleSave, icon: Icon(_saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, color: _saved ? context.cs.primary : null)),
+          if (app.visible('player.download_btn')) IconButton(tooltip: s.t('player.download'), onPressed: () => showToast(context, s.t('player.download_unavailable')), icon: const Icon(Icons.file_download_outlined)),
+        ]),
+        if (short.isNotEmpty) Text(short, style: context.tt.bodyMedium?.copyWith(color: context.pal.muted, height: 1.7)),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic, alignment: Alignment.topCenter,
+          child: _more && hasMore ? Padding(padding: const EdgeInsets.only(top: 8), child: Text(full, style: context.tt.bodyLarge?.copyWith(height: 1.8))) : const SizedBox(width: double.infinity),
+        ),
+        if (hasMore)
+          Align(alignment: AlignmentDirectional.centerStart, child: InkWell(
+            onTap: () => setState(() => _more = !_more),
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(_more ? s.t('player.less') : s.t('player.more'), style: TextStyle(color: context.cs.primary, fontWeight: FontWeight.w800)),
+              AnimatedRotation(turns: _more ? 0.5 : 0, duration: const Duration(milliseconds: 250), child: Icon(Icons.expand_more_rounded, color: context.cs.primary, size: 20)),
+            ])),
+          )),
+        const SizedBox(height: 8),
+        for (final a in atts) Padding(padding: const EdgeInsets.only(bottom: 10), child: GlassCard(
+          onTap: () => _openAttachment(a),
+          color: context.isDark ? null : Colors.white,
+          padding: const EdgeInsets.all(14),
+          child: Row(children: [
+            Icon(a['mime'] == 'application/pdf' ? Icons.picture_as_pdf_outlined : Icons.insert_drive_file_outlined, color: context.cs.primary),
+            const SizedBox(width: 12),
+            Expanded(child: Text((a['title'] as String?) ?? '', style: context.tt.titleSmall)),
+            const SizedBox(width: 8),
+            Text(a['mime'] == 'application/pdf' ? 'PDF' : fileSize((a['size'] as int?) ?? 0), style: TextStyle(color: context.pal.muted, fontSize: 12.5, fontWeight: FontWeight.w700)),
+          ]),
+        )),
+        if (next.isNotEmpty) ...[
+          SectionTitle(s.t('player.up_next'), padding: const EdgeInsets.only(top: 10, bottom: 10)),
+          for (final i in next) row(i),
+        ],
+        if (_index > 0) ...[
+          SectionTitle(s.t('player.prev_lessons'), padding: const EdgeInsets.only(top: 10, bottom: 10)),
+          for (var i = 0; i < _index; i++) row(i),
+        ],
+      ],
     );
   }
 }

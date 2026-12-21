@@ -10,6 +10,9 @@ import 'students.dart';
 
 class AdminShell extends StatefulWidget {
   const AdminShell({super.key});
+
+  /// Switches to one of the main tabs from inside a page.
+  static void open(BuildContext context, int tab) => context.findAncestorStateOfType<_AdminShellState>()?._go(tab);
   @override
   State<AdminShell> createState() => _AdminShellState();
 }
@@ -29,7 +32,7 @@ class _AdminShellState extends State<AdminShell> {
       (Icons.video_library_rounded, context.L('الدورات', 'Courses'), 0),
       (Icons.receipt_long_rounded, context.L('الطلبات', 'Orders'), ((b['orders'] ?? 0) as int) + ((b['requests'] ?? 0) as int)),
       (Icons.groups_rounded, context.L('الطلاب', 'Students'), 0),
-      (Icons.apps_rounded, context.L('المزيد', 'More'), (b['support'] ?? 0) as int),
+      (Icons.apps_rounded, context.L('المزيد', 'More'), ((b['support'] ?? 0) as int) + ((b['exams'] ?? 0) as int)),
     ];
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final body = FadeThroughStack(index: _i, children: _pages);

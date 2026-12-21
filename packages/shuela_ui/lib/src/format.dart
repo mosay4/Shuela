@@ -28,6 +28,34 @@ String hoursLabel(int totalSec) {
   return h >= 10 ? h.round().toString() : (h == h.roundToDouble() ? h.round().toString() : h.toStringAsFixed(1));
 }
 
+/// «820 KB» / «1.4 MB».
+String fileSize(int bytes) => bytes < 1024 * 1024 ? '${(bytes / 1024).ceil()} KB' : '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
+
+/// «24 يومًا», «3 أيام», «يومان»… the counted noun follows Arabic grammar.
+String daysText(int n, {required bool ar}) {
+  if (!ar) return n == 1 ? '1 day' : '$n days';
+  final r = n % 100;
+  if (n == 1) return 'يوم واحد';
+  if (n == 2) return 'يومان';
+  return r >= 3 && r <= 10 ? '$n أيام' : r >= 11 ? '$n يومًا' : '$n يوم';
+}
+
+String lessonsText(int n, {required bool ar}) {
+  if (!ar) return n == 1 ? '1 lesson' : '$n lessons';
+  final r = n % 100;
+  if (n == 1) return 'درس واحد';
+  if (n == 2) return 'درسان';
+  return r >= 3 && r <= 10 ? '$n دروس' : r >= 11 ? '$n درسًا' : '$n درس';
+}
+
+/// Time left on a subscription as one short text (days, then hours, then minutes).
+String timeLeft(int endsAt, int now, {required bool ar}) {
+  final r = remaining(endsAt, now);
+  if (r.days > 0) return daysText(r.days, ar: ar);
+  if (r.hours > 0) return ar ? '${r.hours} ساعة' : '${r.hours} h';
+  return ar ? '${r.minutes} دقيقة' : '${r.minutes} min';
+}
+
 /// Remaining time split for the entitlement header (days, then hours/minutes under a day).
 ({int days, int hours, int minutes}) remaining(int endsAt, int now) {
   final ms = (endsAt - now).clamp(0, 1 << 52);

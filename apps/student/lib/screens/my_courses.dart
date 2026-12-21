@@ -29,7 +29,6 @@ class MyCoursesScreen extends StatelessWidget {
                 final c = app.course(sub['courseId'] as String);
                 if (c == null) return const SizedBox();
                 final active = sub['state'] == 'active';
-                final rem = remaining(sub['endsAt'] as int, app.now);
                 return Reveal(
                   delayMs: 50 * i,
                   child: Padding(
@@ -43,7 +42,7 @@ class MyCoursesScreen extends StatelessWidget {
                         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(s.pick(c['title']), maxLines: 2, overflow: TextOverflow.ellipsis, style: context.tt.titleMedium),
                           const SizedBox(height: 6),
-                          Text(active ? '${s.t('learn.remaining')}: ${rem.days > 0 ? '${rem.days} ${s.t('learn.day')}' : '${rem.hours} ${s.t('learn.hour')}'}' : s.t('course.expired'),
+                          Text(active ? '${s.t('learn.remaining')}: ${timeLeft(sub['endsAt'] as int, app.now, ar: s.ar)}' : s.t('course.expired'),
                             style: TextStyle(color: active ? context.pal.muted : context.pal.notice, fontSize: 13, fontWeight: FontWeight.w700)),
                           const SizedBox(height: 10),
                           ClipRRect(borderRadius: BorderRadius.circular(5), child: TweenAnimationBuilder<double>(tween: Tween(begin: 0, end: ((sub['fill'] as num?) ?? 0).toDouble()), duration: const Duration(milliseconds: 900), curve: Curves.easeOutCubic, builder: (_, v, _) => LinearProgressIndicator(value: v, minHeight: 6, color: context.pal.success))),

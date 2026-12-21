@@ -11,12 +11,15 @@ const CODE_TTL = 10 * 60_000;
 const CODE_MAX_ATTEMPTS = 5;
 const SEEN_THROTTLE = 5 * 60_000;
 
-export interface DeviceInfo { fingerprint: string; model: string | null; platform: string | null }
+export interface DeviceInfo { fingerprint: string; legacy: string | null; model: string | null; platform: string | null }
 
 export function readDevice(body: any): DeviceInfo {
   const d = body?.device ?? {};
   const fp = v.str(d.fingerprint, 'device.fingerprint', { min: 16, max: 128 });
-  return { fingerprint: sha256('dev:' + fp), model: v.optStr(d.model, 'device.model', 80), platform: v.optStr(d.platform, 'device.platform', 20) };
+  // `legacyFingerprint` is the random id older app versions kept in secure storage; accepted once to
+  // recognise the same phone and move its binding to the phone's permanent id.
+  const old = v.optStr(d.legacyFingerprint, 'device.legacyFingerprint', 128);
+  return { fingerprint: sha256('dev:' + fp), legacy: old && old.length >= 16 && old !== fp ? sha256('dev:' + old) : null, model: v.optStr(d.model, 'device.model', 80), platform: v.optStr(d.platform, 'device.platform', 20) };
 }
 
 async function setting<T>(c: Ctx, key: string, def: T): Promise<T> {
@@ -87,6 +90,23 @@ function assertNotBanned(c: Ctx, u: any) {
   }
 }
 
+const TICKET_TTL = 24 * 60 * 60_000;
+
+/** The bound row was made with the old random id: keep the row, store the permanent id. */
+async function upgradeFingerprint(c: Ctx, cur: any, dev: DeviceInfo) {
+  const clash = await c.deps.db.get<any>('SELECT id FROM devices WHERE user_id = ? AND fingerprint = ?', [cur.user_id, dev.fingerprint]);
+  const drop = clash ? [{ sql: 'UPDATE devices SET fingerprint = ? WHERE id = ?', params: [`${dev.fingerprint}:old:${clash.id}`, clash.id] }] : [];
+  await c.deps.db.batch([...drop, { sql: 'UPDATE devices SET fingerprint = ?, model = COALESCE(?, model), platform = COALESCE(?, platform) WHERE id = ?', params: [dev.fingerprint, dev.model, dev.platform, cur.id] }]);
+}
+
+/** Signed-in phones report their permanent id once, so a reinstall later is still "the same phone". */
+export async function syncDevice(c: Ctx, body: any) {
+  const dev = readDevice(body);
+  const cur = await c.deps.db.get<any>('SELECT * FROM devices WHERE id = ?', [c.user!.deviceId]);
+  if (cur && cur.fingerprint !== dev.fingerprint && dev.legacy && cur.fingerprint === dev.legacy) await upgradeFingerprint(c, cur, dev);
+  return { ok: true };
+}
+
 /**
  * Binds or checks the device after identity is proven. One device per account, kept after logout.
  * A different device gets a short-lived ticket to file a device-change request.
@@ -96,9 +116,10 @@ async function bindOrReject(c: Ctx, u: any, dev: DeviceInfo): Promise<string> {
   if (u.bound_device_id) {
     const cur = await c.deps.db.get<any>('SELECT * FROM devices WHERE id = ?', [u.bound_device_id]);
     if (cur && cur.fingerprint === dev.fingerprint) return cur.id;
-    const ticket = makeSignedToken(c.deps.cfg.mediaSecret, { t: 'dev', u: u.id, fp: dev.fingerprint, m: dev.model, p: dev.platform, exp: now + 60 * 60_000 });
+    if (cur && dev.legacy && cur.fingerprint === dev.legacy) { await upgradeFingerprint(c, cur, dev); return cur.id; }
+    const ticket = makeSignedToken(c.deps.cfg.mediaSecret, { t: 'dev', u: u.id, fp: dev.fingerprint, m: dev.model, p: dev.platform, exp: now + TICKET_TTL });
     const pending = await c.deps.db.get('SELECT id FROM device_requests WHERE user_id = ? AND status = ?', [u.id, 'pending']);
-    throw forbidden('device_conflict', 'حسابك مرتبط بجهاز آخر. لاستخدام حسابك على هذا الجهاز، يرجى تقديم طلب تغيير الجهاز', { ticket, pendingRequest: !!pending });
+    throw forbidden('device_conflict', 'حسابك مفعّل على هاتف آخر. أرسل طلب النقل ووافق عليه من هاتفك القديم', { ticket, pendingRequest: !!pending, currentModel: cur?.model ?? null });
   }
   const existing = await c.deps.db.get<any>('SELECT id FROM devices WHERE user_id = ? AND fingerprint = ?', [u.id, dev.fingerprint]);
   const deviceId = existing?.id ?? newId();
@@ -223,7 +244,7 @@ export async function google(c: Ctx, body: any, verifier = verifyGoogleToken) {
   assertNotBanned(c, u);
   const deviceId = await bindOrReject(c, u, dev);
   const token = await createSession(c, u.id, deviceId);
-  return { token, profileIncomplete: !u.whatsapp || u.full_name.trim().split(/\s+/).length < 4 };
+  return { token, profileIncomplete: !u.whatsapp || !v.nameComplete(u.full_name) };
 }
 
 export async function forgot(c: Ctx, body: any) {
@@ -256,15 +277,77 @@ export async function logout(c: Ctx) {
   return { ok: true };
 }
 
-export async function requestDeviceChange(c: Ctx, body: any) {
+function readTicket(c: Ctx, body: any) {
   const t = readSignedToken<any>(c.deps.cfg.mediaSecret, v.str(body.ticket, 'ticket', { max: 2048 }));
   if (!t || t.t !== 'dev' || t.exp < c.deps.clock.now()) throw unauthorized('ticket_expired', 'انتهت صلاحية الطلب، سجّل الدخول من جديد');
+  return t as { u: string; fp: string; m: string | null; p: string | null; exp: number };
+}
+
+const pendingFor = (c: Ctx, userId: string) => c.deps.db.get<any>("SELECT * FROM device_requests WHERE user_id = ? AND status = 'pending'", [userId]);
+const cancelStmt = (c: Ctx, id: string) => ({ sql: "UPDATE device_requests SET status = 'cancelled', decided_at = ? WHERE id = ? AND status = 'pending'", params: [c.deps.clock.now(), id] });
+
+/** New phone → old phone. The administration is not involved. Repeating it just refreshes the request. */
+export async function requestTransfer(c: Ctx, body: any) {
+  const t = readTicket(c, body);
+  const now = c.deps.clock.now();
+  limit(`transfer:${t.u}`, 12, 60 * 60_000, now);
+  const u = await c.deps.db.get<any>('SELECT id, bound_device_id FROM users WHERE id = ?', [t.u]);
+  if (!u) throw notFound();
+  const pending = await pendingFor(c, u.id);
+  if (pending?.new_fingerprint === t.fp) {
+    await c.deps.db.run('UPDATE device_requests SET created_at = ? WHERE id = ?', [now, pending.id]);
+    return { ok: true, requestId: pending.id };
+  }
+  const id = newId();
+  await c.deps.db.batch([
+    ...(pending ? [cancelStmt(c, pending.id)] : []),
+    { sql: 'INSERT INTO device_requests(id,user_id,old_device_id,new_fingerprint,new_model,new_platform,reason,escalated,created_at) VALUES (?,?,?,?,?,?,?,0,?)',
+      params: [id, u.id, u.bound_device_id, t.fp, t.m, t.p, 'نقل من الهاتف القديم', now] },
+    auditStmt(c, 'device.transfer_request', 'user', u.id, { requestId: id }),
+  ]);
+  await notifyUser(c.deps, u.id, 'device', 'طلب نقل حسابك', `${t.m ?? 'هاتف جديد'} يطلب نقل الحساب إليه. وافق أو ارفض من هنا`, 'transfer', `transfer:${id}`);
+  return { ok: true, requestId: id };
+}
+
+/** Polled by the new phone. Once approved it is signed in directly; no second login. */
+export async function transferStatus(c: Ctx, body: any) {
+  const t = readTicket(c, body);
+  const r = await c.deps.db.get<any>('SELECT * FROM device_requests WHERE user_id = ? AND new_fingerprint = ? ORDER BY created_at DESC, rowid DESC LIMIT 1', [t.u, t.fp]);
+  if (!r) return { status: 'none' };
+  if (r.status !== 'approved') return { status: r.status, note: r.decision_note ?? null };
+  const u = await c.deps.db.get<any>('SELECT * FROM users WHERE id = ?', [t.u]);
+  assertNotBanned(c, u);
+  const d = await c.deps.db.get<any>('SELECT id, fingerprint FROM devices WHERE id = ?', [u.bound_device_id]);
+  if (d?.fingerprint !== t.fp) return { status: 'none' };
+  return { status: 'approved', token: await createSession(c, u.id, d.id) };
+}
+
+/** Old phone: the request waiting for its owner's answer, if any. */
+export async function myTransfer(c: Ctx) {
+  const r = await pendingFor(c, c.user!.id);
+  if (!r || (!r.escalated && c.deps.clock.now() - r.created_at > TICKET_TTL)) return { request: null };
+  const cur = await c.deps.db.get<any>('SELECT model FROM devices WHERE id = ?', [c.user!.deviceId]);
+  return { request: { id: r.id, newModel: r.new_model, newPlatform: r.new_platform, currentModel: cur?.model ?? null, createdAt: r.created_at } };
+}
+
+export async function decideMyTransfer(c: Ctx, id: string, approve: boolean) {
+  const r = await c.deps.db.get<any>('SELECT user_id FROM device_requests WHERE id = ?', [id]);
+  if (!r || r.user_id !== c.user!.id) throw notFound();
+  return decideDeviceRequest(c, id, approve, null);
+}
+
+/** Old phone lost or broken: only then does the request reach the administration. */
+export async function requestDeviceChange(c: Ctx, body: any) {
+  const t = readTicket(c, body);
   const reason = v.str(body.reason, 'reason', { min: 3, max: 500 });
   const u = await c.deps.db.get<any>('SELECT id, full_name, email, bound_device_id FROM users WHERE id = ?', [t.u]);
   if (!u) throw notFound();
+  const pending = await pendingFor(c, u.id);
+  if (pending?.escalated && pending.new_fingerprint === t.fp) throw conflict('request_pending', 'لديك طلب تغيير جهاز قيد المراجعة');
   const id = newId();
   try {
     await c.deps.db.batch([
+      ...(pending ? [cancelStmt(c, pending.id)] : []),
       { sql: 'INSERT INTO device_requests(id,user_id,old_device_id,new_fingerprint,new_model,new_platform,reason,created_at) VALUES (?,?,?,?,?,?,?,?)',
         params: [id, u.id, u.bound_device_id, t.fp, t.m, t.p, reason, c.deps.clock.now()] },
       auditStmt(c, 'device.request', 'user', u.id, { requestId: id }),
@@ -282,15 +365,16 @@ export async function decideDeviceRequest(c: Ctx, id: string, approve: boolean, 
   const r = await c.deps.db.get<any>('SELECT * FROM device_requests WHERE id = ?', [id]);
   if (!r) throw notFound();
   const now = c.deps.clock.now();
+  const by = c.admin ? c.admin.id : `user:${c.user!.id}`; // the old phone itself, or an admin
   if (!approve) {
-    const res = await c.deps.db.run("UPDATE device_requests SET status = 'rejected', decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ? AND status = 'pending'", [c.admin!.id, now, note, id]);
+    const res = await c.deps.db.run("UPDATE device_requests SET status = 'rejected', decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ? AND status = 'pending'", [by, now, note, id]);
     if (!res.changes) throw conflict('already_decided', 'تم حسم هذا الطلب مسبقًا');
     await audit(c, 'device.reject', 'user', r.user_id, { id, note });
     await notifyUser(c.deps, r.user_id, 'device', 'طلب تغيير الجهاز', note ? `لم تتم الموافقة على طلبك: ${note}` : 'لم تتم الموافقة على طلب تغيير الجهاز', null);
     return { ok: true };
   }
   // Atomic claim: exactly one admin decision wins; the follow-up steps are idempotent.
-  const claim = await c.deps.db.run("UPDATE device_requests SET status = 'approved', decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ? AND status = 'pending'", [c.admin!.id, now, note, id]);
+  const claim = await c.deps.db.run("UPDATE device_requests SET status = 'approved', decided_by = ?, decided_at = ?, decision_note = ? WHERE id = ? AND status = 'pending'", [by, now, note, id]);
   if (!claim.changes) throw conflict('already_decided', 'تم حسم هذا الطلب مسبقًا');
   await c.deps.db.batch([
     { sql: "UPDATE sessions SET revoked_at = ?, revoke_reason = 'device_moved' WHERE user_id = ? AND revoked_at IS NULL", params: [now, r.user_id] },

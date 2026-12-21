@@ -17,7 +17,6 @@ class AppState extends ChangeNotifier {
   String? token;
   String lang = 'ar';
   ThemeMode themeMode = ThemeMode.light; // day or night only (owner, 21-12)
-  bool firstRun = true;
   bool guest = false;
 
   Map<String, dynamic> catalog = const {};
@@ -28,7 +27,13 @@ class AppState extends ChangeNotifier {
   final ambient = AmbientController();
 
   /// Fired when the server rejects the session so the UI can return to sign-in.
-  final sessionExpired = StreamController<void>.broadcast();
+  final sessionExpired = StreamController<String>.broadcast();
+
+  /// True while an exam is on screen: nothing may cover it.
+  bool inExam = false;
+
+  /// The floating Farouq was dragged away; it returns when the app is opened again.
+  final farouqHidden = ValueNotifier<bool>(false);
 
   Map<String, dynamic> get config => (catalog['config'] as Map?)?.cast<String, dynamic>() ?? const {};
   Map<String, dynamic> get rules => (catalog['rules'] as Map?)?.cast<String, dynamic>() ?? const {};
@@ -62,22 +67,26 @@ class AppState extends ChangeNotifier {
     themeMode = storedTheme == ThemeMode.dark.index ? ThemeMode.dark : storedTheme == ThemeMode.light.index ? ThemeMode.light
         : (WidgetsBinding.instance.platformDispatcher.platformBrightness == Brightness.dark ? ThemeMode.dark : ThemeMode.light);
     Sounds.enabled = prefs.getBool('sounds') ?? true;
-    firstRun = !(prefs.getBool('seenSplash') ?? false);
     token = await Native.readToken();
-    api = Api(baseUrl: kApiBase, token: () async => token, lang: lang, onUnauthorized: (_) { if (token != null) _expire(); });
+    api = Api(baseUrl: kApiBase, token: () async => token, lang: lang, onUnauthorized: _unauthorized);
+    guest = token == null && (prefs.getBool('guest') ?? false);
     // Last cached catalog first so the app opens instantly (and offline).
     try { final c = await Api.getLocal('_', 'catalog'); if (c is Map) catalog = c.cast<String, dynamic>(); } catch (_) {}
     if (token != null) { try { final h = await Api.getLocal(token!.substring(0, 8), 'home'); if (h is Map) home = h.cast<String, dynamic>(); } catch (_) {} }
   }
 
-  void _expire() {
-    token = null; home = null;
-    Native.writeToken(null);
-    sessionExpired.add(null);
-    notifyListeners();
+  /// Only a clear answer from the server ends the session. Any other 401 (a request that left before
+  /// the token was read, a proxy, a restart) keeps the student signed in.
+  void _unauthorized(ApiException e) {
+    if (token != null && const ['session_expired', 'session_device_moved'].contains(e.code)) _expire(e.code);
   }
 
-  Future<void> markSplashSeen() async { firstRun = false; await prefs.setBool('seenSplash', true); }
+  void _expire(String code) {
+    token = null; home = null;
+    Native.writeToken(null);
+    sessionExpired.add(code);
+    notifyListeners();
+  }
 
   Future<void> refreshCatalog() async {
     final r = await api.cachedGet('/api/v1/catalog', 'catalog');
@@ -112,17 +121,19 @@ class AppState extends ChangeNotifier {
   Future<void> signedInWith(String t) async {
     token = t; guest = false;
     await Native.writeToken(t);
+    await prefs.remove('guest');
     await refreshHome();
     notifyListeners();
   }
 
-  Future<void> continueAsGuest() async { guest = true; notifyListeners(); }
+  Future<void> continueAsGuest() async { guest = true; await prefs.setBool('guest', true); notifyListeners(); }
 
   Future<void> logout() async {
     final t = token;
     try { await api.post('/api/v1/auth/logout'); } catch (_) {}
     if (t != null) await Api.clearAccount(t.substring(0, 8));
     token = null; home = null; guest = false;
+    await prefs.remove('guest');
     await Native.writeToken(null);
     notifyListeners();
   }
@@ -142,7 +153,17 @@ class AppState extends ChangeNotifier {
 
   Future<Map<String, dynamic>> deviceBody() async {
     final d = await Native.device();
-    return {'fingerprint': await Native.fingerprint(), 'model': d.model, 'platform': d.platform};
+    final who = await Native.identity();
+    return {'fingerprint': who.id, 'legacyFingerprint': ?who.legacy, 'model': d.model, 'platform': d.platform};
+  }
+
+  /// Tells the server this phone's permanent identity once (students who signed in on older versions).
+  Future<void> syncDevice() async {
+    if (token == null || prefs.getString('deviceSynced') == token!.substring(0, 8)) return;
+    try {
+      await api.post('/api/v1/me/device', {'device': await deviceBody()});
+      if (token != null) await prefs.setString('deviceSynced', token!.substring(0, 8));
+    } catch (_) {/* next start */}
   }
 
   String media(String? id) => api.media(id);

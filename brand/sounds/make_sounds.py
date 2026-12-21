@@ -36,19 +36,6 @@ def chime(freqs, dur, decay, spread=0.0):
             out[i] += e * (math.sin(2 * math.pi * f * t) + 0.25 * math.sin(2 * math.pi * 2 * f * t) + 0.08 * math.sin(2 * math.pi * 3.01 * f * t)) / len(freqs)
     return out
 
-# ignite: a soft air rush that swells into a warm thump and an ember shimmer.
-def ignite():
-    n = int(SR * 1.1)
-    noise = lowpass([rnd.uniform(-1, 1) for _ in range(n)], 0.12)
-    out = []
-    for i in range(n):
-        t = i / SR
-        rush = noise[i] * (min(1, t / 0.08) * math.exp(-t / 0.18)) * 0.9
-        thump = math.sin(2 * math.pi * (95 - 40 * t) * t) * env(t, 0.004, 0.16) * 0.9
-        shimmer = sum(math.sin(2 * math.pi * f * t) for f in (1318.5, 1975.5, 2637.0)) / 3 * env(max(0, t - 0.05), 0.02, 0.35) * 0.22 * (t > 0.05)
-        out.append(rush + thump + shimmer)
-    return out
-
 # day: bright ascending three-note chime; night: soft descending with a low pad.
 def day():
     return chime([659.25, 880.0, 1174.66], 0.9, 0.28, spread=0.07)
@@ -82,7 +69,28 @@ def pop():
         out.append(math.sin(2 * math.pi * f * t) * env(t, 0.003, 0.06) + 0.25 * math.sin(2 * math.pi * 2093 * t) * env(t, 0.01, 0.08))
     return out
 
-write('ignite', ignite(), 0.75)
+# send / receive: Farouq's chat tones (owner, 21-12) — round, low and soft, like a gentle owl call.
+def hoot(notes, dur, decay):  # notes: (start s, from Hz, to Hz, loudness)
+    n = int(SR * dur)
+    out = [0.0] * n
+    for st, f0, f1, amp in notes:
+        ph = 0.0
+        for i in range(int(SR * st), n):
+            t = i / SR - st
+            f = f1 + (f0 - f1) * math.exp(-t * 14)
+            ph += 2 * math.pi * f / SR
+            e = (1 - math.exp(-t / 0.018)) * math.exp(-t / decay)
+            out[i] += amp * e * (math.sin(ph) + 0.16 * math.sin(2 * ph) + 0.03 * math.sin(3 * ph))
+    return lowpass(out, 0.35)
+
+def send():
+    return hoot([(0, 392, 523.25, 1.0)], 0.32, 0.075)
+
+def receive():
+    return hoot([(0, 466, 440, 0.8), (0.17, 600, 587.33, 1.0)], 0.85, 0.17)
+
+write('send', send(), 0.5)
+write('receive', receive(), 0.55)
 write('day', day(), 0.7)
 write('night', night(), 0.7)
 write('whoosh', whoosh(), 0.6)

@@ -193,46 +193,54 @@ class PillTabs<T> extends StatelessWidget {
   }
 }
 
-/// Top bar matching the reference: back chevron, title, flame + institution name, menu.
+/// Round white button used for back, notifications and small bar actions.
+class CircleButton extends StatelessWidget {
+  const CircleButton({super.key, required this.icon, this.onTap, this.tooltip, this.size = 46, this.child, this.color});
+  final IconData icon;
+  final VoidCallback? onTap;
+  final String? tooltip;
+  final double size;
+  final Widget? child;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) => Pressable(
+        onTap: onTap,
+        radius: size / 2,
+        semanticLabel: tooltip,
+        child: Container(
+          width: size, height: size, alignment: Alignment.center,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: context.isDark ? const Color(0xFF1C1C21) : Colors.white, border: Border.all(color: context.pal.border), boxShadow: [BoxShadow(color: context.pal.shadow, blurRadius: 14, offset: const Offset(0, 4))]),
+          child: child ?? Icon(icon, size: size * 0.44, color: color ?? context.cs.onSurface),
+        ),
+      );
+}
+
+/// Top bar of every inner page: round back button at the start, title in the centre, actions at the end.
 class ShuelaTopBar extends StatelessWidget implements PreferredSizeWidget {
-  const ShuelaTopBar({super.key, this.title, this.orgName, this.actions, this.showBack = true, this.onBack});
+  const ShuelaTopBar({super.key, this.title, this.actions, this.showBack = true, this.onBack});
   final String? title;
-  final String? orgName;
   final List<Widget>? actions;
   final bool showBack;
   final VoidCallback? onBack;
   @override
-  Size get preferredSize => Size.fromHeight(orgName != null && title != null ? 112 : 64);
+  Size get preferredSize => const Size.fromHeight(66);
   @override
   Widget build(BuildContext context) {
-    final canPop = showBack && Navigator.of(context).canPop();
+    final canPop = showBack && (onBack != null || Navigator.of(context).canPop());
     return SafeArea(
       bottom: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (orgName != null)
-            SizedBox(
-              height: 48,
-              child: Row(children: [
-                const SizedBox(width: 12),
-                const FlameLogo(height: 34),
-                const SizedBox(width: 8),
-                Flexible(child: FitText(orgName!, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
-                const Spacer(),
-                ...?actions,
-              ]),
-            ),
-          if (title != null)
-            SizedBox(
-              height: 56,
-              child: Row(children: [
-                if (canPop) IconButton(tooltip: MaterialLocalizations.of(context).backButtonTooltip, onPressed: onBack ?? () => Navigator.of(context).maybePop(), icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 22)) else const SizedBox(width: 12),
-                Expanded(child: FitText(title!, style: context.tt.titleLarge?.copyWith(fontSize: 24))),
-                if (orgName == null) ...?actions,
-              ]),
-            ),
-        ]),
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
+        child: SizedBox(
+          height: 52,
+          child: NavigationToolbar(
+            centerMiddle: true,
+            middleSpacing: 10,
+            leading: canPop ? Center(widthFactor: 1, child: CircleButton(icon: Icons.arrow_back_ios_new_rounded, tooltip: MaterialLocalizations.of(context).backButtonTooltip, onTap: onBack ?? () => Navigator.of(context).maybePop())) : null,
+            middle: title == null ? null : FitText(title!, alignment: Alignment.center, style: context.tt.titleLarge?.copyWith(fontSize: 21)),
+            trailing: actions == null ? null : Row(mainAxisSize: MainAxisSize.min, children: actions!),
+          ),
+        ),
       ),
     );
   }
@@ -361,7 +369,8 @@ Future<bool> confirmDialog(BuildContext context, {required String title, require
 
 /// Round avatar with graceful fallback to initials.
 class Avatar extends StatelessWidget {
-  const Avatar({super.key, this.url, required this.name, this.size = 52, this.headers});
+  const Avatar({super.key, this.url, required this.name, this.size = 52, this.headers, this.square = false});
+  final bool square; // soft square instead of a circle
   final String? url;
   final String name;
   final double size;
@@ -371,11 +380,11 @@ class Avatar extends StatelessWidget {
     final initials = name.trim().isEmpty ? '؟' : name.trim().characters.first;
     final fallback = Container(
       width: size, height: size, alignment: Alignment.center,
-      decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [kFlameEmber, kFlameRed, kFlameDeep])),
+      decoration: BoxDecoration(borderRadius: BorderRadius.circular(square ? size * 0.28 : size / 2), gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [kFlameEmber, kFlameRed, kFlameDeep])),
       child: Text(initials, style: TextStyle(fontWeight: FontWeight.w800, fontSize: size * 0.42, color: Colors.white, height: 1.2)),
     );
     if (url == null) return fallback;
-    return ClipOval(child: Image.network(url!, width: size, height: size, fit: BoxFit.cover, headers: headers, errorBuilder: (_, _, _) => fallback, gaplessPlayback: true));
+    return ClipRRect(borderRadius: BorderRadius.circular(square ? size * 0.28 : size / 2), child: Image.network(url!, width: size, height: size, fit: BoxFit.cover, headers: headers, errorBuilder: (_, _, _) => fallback, gaplessPlayback: true));
   }
 }
 

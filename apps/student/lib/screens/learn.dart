@@ -1,12 +1,12 @@
-// Course learning page: duration card (start / end / remaining + red bar), lesson timeline with
-// filling circles, and the final-exam card whose state comes from the server.
+// Study plan: days left with one progress line (no dates), the lessons as a timeline with a picture
+// and a short text each, and the final-exam card whose state comes from the server.
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shuela_ui/shuela_ui.dart';
 import '../core/app_state.dart';
 import 'course.dart';
 import 'exam.dart';
-import 'farouq.dart';
+import 'home.dart';
 import 'player.dart';
 
 class LearnScreen extends StatefulWidget {
@@ -75,9 +75,7 @@ class _LearnScreenState extends State<LearnScreen> {
     final sections = ((d['sections'] as List?) ?? const []).cast<Map>();
     var n = 0;
     return Scaffold(
-      appBar: ShuelaTopBar(title: s.pick(course['title']), orgName: s.t('splash.org_name'), actions: [
-        IconButton(tooltip: s.t('farouq.title'), onPressed: () => openFarouq(context, widget.courseId), icon: const Icon(Icons.chat_bubble_outline_rounded)),
-      ]),
+      appBar: ShuelaTopBar(title: s.pick(course['title'])),
       body: DotsRefresh(
         onRefresh: _load,
         child: ListView(
@@ -101,10 +99,11 @@ class _LearnScreenState extends State<LearnScreen> {
               )),
             ],
             const SizedBox(height: 18),
+            Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 10), child: Text(s.t('learn.course_lessons'), style: context.tt.titleLarge?.copyWith(fontSize: 19))),
             for (final sec in sections) ...[
-              Padding(padding: const EdgeInsets.fromLTRB(4, 10, 4, 10), child: Text(s.pick(sec['title']), style: context.tt.titleLarge?.copyWith(fontSize: 19))),
+              if (sections.length > 1) Padding(padding: const EdgeInsets.fromLTRB(4, 4, 4, 10), child: Text(s.pick(sec['title']), style: TextStyle(color: context.cs.primary, fontWeight: FontWeight.w800, fontSize: 15))),
               for (final l in ((sec['lessons'] as List?) ?? const []).cast<Map>())
-                Reveal(delayMs: 30 * (n++).clamp(0, 12), child: _LessonRow(lesson: l, last: false, enabled: active, onTap: () => _openLesson(l['id'] as String))),
+                Reveal(delayMs: 30 * n.clamp(0, 12), child: _LessonRow(lesson: l, first: n == 0, last: ++n == _lessons.length, enabled: active, courseId: widget.courseId, onTap: () => _openLesson(l['id'] as String))),
             ],
             const SizedBox(height: 8),
             Reveal(delayMs: 100, child: _ExamCard(courseId: widget.courseId, exam: _exam, onChanged: _load)),
@@ -126,84 +125,91 @@ class _DurationCard extends StatelessWidget {
     final end = ent['endsAt'] as int?;
     if (start == null || end == null) return const SizedBox();
     final now = app.now;
-    final frac = ((now - start) / (end - start)).clamp(0.0, 1.0);
-    final rem = remaining(end, now);
-    final remText = rem.days > 0 ? '${rem.days} ${s.t('learn.day')}' : rem.hours > 0 ? '${rem.hours} ${s.t('learn.hour')}' : '${rem.minutes} ${s.t('learn.minute')}';
-    Widget col(String a, String b, {Color? color}) => Expanded(child: Column(children: [
-          Text(a, style: TextStyle(color: context.pal.muted, fontSize: 13, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 4),
-          Text(b, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: color)),
-        ]));
+    // The line empties as the days pass, matching the number beside it.
+    final left = ((end - now) / (end - start)).clamp(0.0, 1.0);
     return GlassCard(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+      color: context.isDark ? null : Colors.white,
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
       child: Column(children: [
         Row(children: [
-          col(s.t('learn.start'), date(start, ar: s.ar)),
-          Container(width: 1, height: 34, color: context.pal.border),
-          col(s.t('learn.end'), date(end, ar: s.ar)),
-          Container(width: 1, height: 34, color: context.pal.border),
-          col(s.t('learn.remaining'), ent['state'] == 'active' ? remText : s.t('course.expired'), color: context.cs.primary),
+          Expanded(child: Text(s.t('learn.left_of_sub'), style: context.tt.titleMedium)),
+          Text(ent['state'] == 'active' ? timeLeft(end, now, ar: s.ar) : s.t('course.expired'), style: TextStyle(color: context.cs.primary, fontWeight: FontWeight.w800, fontSize: 19)),
         ]),
-        const SizedBox(height: 16),
+        const SizedBox(height: 14),
         ClipRRect(
           borderRadius: BorderRadius.circular(6),
-          child: TweenAnimationBuilder<double>(tween: Tween(begin: 0, end: frac), duration: const Duration(milliseconds: 1100), curve: Curves.easeOutCubic, builder: (_, v, _) => LinearProgressIndicator(value: v, minHeight: 7)),
+          child: TweenAnimationBuilder<double>(tween: Tween(begin: 0, end: left), duration: const Duration(milliseconds: 1100), curve: Curves.easeOutCubic, builder: (_, v, _) => LinearProgressIndicator(value: v, minHeight: 7)),
         ),
       ]),
     );
   }
 }
 
-class _LessonRow extends StatelessWidget {
-  const _LessonRow({required this.lesson, required this.last, required this.enabled, required this.onTap});
+/// Picture of a lesson with its length in the corner; falls back to the course cover.
+class LessonThumb extends StatelessWidget {
+  const LessonThumb({super.key, required this.lesson, required this.courseId, this.width = 104});
   final Map lesson;
-  final bool last, enabled;
+  final String courseId;
+  final double width;
+  @override
+  Widget build(BuildContext context) {
+    final app = context.app;
+    final cover = CourseCover(course: app.course(courseId) ?? const {});
+    final thumb = lesson['thumb'] as String?;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: SizedBox(width: width, height: width * 0.7, child: Stack(fit: StackFit.expand, children: [
+        if (thumb == null) cover else Image.network(app.media(thumb), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => cover),
+        PositionedDirectional(bottom: 5, start: 5, child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+          decoration: BoxDecoration(color: const Color(0xCC000000), borderRadius: BorderRadius.circular(7)),
+          child: Text(clock((lesson['durationSec'] as int?) ?? 0), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
+        )),
+      ])),
+    );
+  }
+}
+
+class _LessonRow extends StatelessWidget {
+  const _LessonRow({required this.lesson, required this.first, required this.last, required this.enabled, required this.courseId, required this.onTap});
+  final Map lesson;
+  final bool first, last, enabled;
+  final String courseId;
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
     final s = context.s;
     final done = lesson['done'] == true;
-    final fill = ((lesson['fill'] as num?) ?? 0).toDouble();
-    final pos = (lesson['position'] as int?) ?? 0;
-    final started = pos > 5 && !done;
+    final line = context.cs.onSurface.withValues(alpha: 0.12);
+    final short = s.pick(lesson['short']);
     return IntrinsicHeight(
       child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SizedBox(
-          width: 36,
-          child: Column(children: [
-            const SizedBox(height: 18),
-            FillRing(fill: fill, done: done, size: 26),
-            Expanded(child: Container(width: 2, margin: const EdgeInsets.symmetric(vertical: 4), color: done ? context.pal.success.withValues(alpha: 0.5) : context.cs.onSurface.withValues(alpha: 0.1))),
-          ]),
-        ),
+        SizedBox(width: 32, child: Column(children: [
+          Expanded(child: Container(width: 2, color: first ? Colors.transparent : line)),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 300),
+            width: 25, height: 25,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: done ? context.pal.success : Colors.transparent, border: Border.all(color: done ? context.pal.success : context.cs.onSurface.withValues(alpha: 0.28), width: 1.8)),
+            child: done ? const Icon(Icons.check_rounded, color: Colors.white, size: 16) : null,
+          ),
+          Expanded(child: Container(width: 2, color: last ? Colors.transparent : line)),
+        ])),
         const SizedBox(width: 8),
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(vertical: 6),
             child: GlassCard(
               onTap: enabled ? onTap : null,
-              padding: const EdgeInsets.all(14),
+              color: context.isDark ? null : Colors.white,
+              padding: const EdgeInsets.all(10),
               child: Row(children: [
+                Opacity(opacity: enabled ? 1 : 0.55, child: LessonThumb(lesson: lesson, courseId: courseId)),
+                const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(s.pick(lesson['title']), style: context.tt.titleMedium?.copyWith(fontSize: 15.5)),
-                  const SizedBox(height: 4),
-                  Row(children: [
-                    Icon(Icons.schedule_rounded, size: 14, color: context.pal.muted),
-                    const SizedBox(width: 4),
-                    Text(clock((lesson['durationSec'] as int?) ?? 0), style: TextStyle(color: context.pal.muted, fontSize: 12.5)),
-                    if (lesson['saved'] == true) ...[const SizedBox(width: 10), Icon(Icons.bookmark_rounded, size: 15, color: context.cs.primary)],
-                    if (((lesson['attachments'] as List?) ?? const []).isNotEmpty) ...[const SizedBox(width: 10), Icon(Icons.attach_file_rounded, size: 15, color: context.pal.muted)],
-                  ]),
+                  Text(s.pick(lesson['title']), maxLines: 2, overflow: TextOverflow.ellipsis, style: context.tt.titleMedium?.copyWith(fontSize: 15.5, height: 1.4)),
+                  if (short.isNotEmpty) ...[const SizedBox(height: 3), Text(short, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.pal.muted, fontSize: 12.5, height: 1.5))],
                 ])),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(color: enabled ? context.cs.primary.withValues(alpha: started ? 1 : 0.1) : context.cs.onSurface.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(12)),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(enabled ? Icons.play_arrow_rounded : Icons.lock_outline_rounded, size: 18, color: started ? Colors.white : (enabled ? context.cs.primary : context.pal.muted)),
-                    const SizedBox(width: 2),
-                    Text(started ? s.t('learn.resume') : s.t('learn.watch'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: started ? Colors.white : (enabled ? context.cs.primary : context.pal.muted))),
-                  ]),
-                ),
+                if (!enabled) Icon(Icons.lock_outline_rounded, size: 18, color: context.pal.muted),
               ]),
             ),
           ),
@@ -225,22 +231,22 @@ class _ExamCard extends StatelessWidget {
     final st = exam?['state'] as String? ?? 'locked';
     final locked = st == 'locked';
     final (IconData icon, String sub, String? btn) = switch (st) {
-      'ready' => (Icons.quiz_rounded, s.t('learn.final_exam'), s.t('learn.start_exam')),
-      'in_progress' => (Icons.edit_note_rounded, s.t('learn.final_exam'), s.t('learn.resume_exam')),
+      'ready' => (Icons.workspace_premium_rounded, s.t('learn.exam_ready'), s.t('learn.start_exam')),
+      'in_progress' => (Icons.edit_note_rounded, s.t('learn.exam_running'), s.t('learn.resume_exam')),
       'frozen' => (Icons.ac_unit_rounded, s.t('exam.frozen'), null),
-      'awaiting_result' => (Icons.hourglass_top_rounded, s.t('learn.awaiting_result'), s.t('learn.view_result')),
+      'awaiting_result' => (Icons.check_circle_rounded, s.t('learn.awaiting_result'), null),
       'passed' => (Icons.workspace_premium_rounded, s.t('exam.passed'), s.t('exam.view_certificate')),
       'failed_can_retake' => (Icons.replay_rounded, s.t('exam.failed'), s.t('exam.retake')),
       'failed_final' => (Icons.info_outline_rounded, s.t('exam.final_fail'), s.t('learn.view_result')),
-      _ => (Icons.lock_rounded, exam?['reason'] == 'expired' ? s.t('learn.expired_banner') : s.t('learn.exam_locked'), null),
+      _ => (Icons.workspace_premium_outlined, exam?['reason'] == 'expired' ? s.t('learn.expired_banner') : s.t('learn.exam_locked'), null),
     };
     final red = context.cs.primary;
     return GlassCard(
-      color: locked ? null : red.withValues(alpha: context.isDark ? 0.18 : 0.06),
+      color: context.isDark ? null : Colors.white,
       padding: const EdgeInsets.all(18),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          Container(width: 52, height: 52, decoration: BoxDecoration(color: locked ? context.cs.onSurface.withValues(alpha: 0.06) : red, borderRadius: BorderRadius.circular(16)), child: Icon(icon, color: locked ? context.pal.muted : Colors.white, size: 28)),
+          Container(width: 52, height: 52, decoration: BoxDecoration(color: st == 'awaiting_result' ? context.pal.success : locked ? red.withValues(alpha: 0.09) : red, shape: BoxShape.circle), child: Icon(icon, color: locked ? red : Colors.white, size: 28)),
           const SizedBox(width: 14),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(s.t('learn.final_exam'), style: context.tt.titleLarge?.copyWith(fontSize: 19)),

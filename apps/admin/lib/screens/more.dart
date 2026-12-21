@@ -6,18 +6,18 @@ import 'package:shuela_ui/shuela_ui.dart';
 import '../core/state.dart';
 import '../ui/kit.dart';
 import 'control.dart';
+import 'courses.dart';
+import 'exams.dart';
 import 'login.dart';
 import 'orders.dart';
 import 'students.dart';
 
 final _api = AdminState.I.api;
 
-class MoreScreen extends StatelessWidget {
-  const MoreScreen({super.key});
-  @override
-  Widget build(BuildContext context) {
-    final st = context.st;
-    final groups = <(String, List<(IconData, String, Widget, int)>)>[
+/// Every management area beside the main tabs; used by this list and by the home shortcuts.
+List<(String, List<(IconData, String, Widget, int)>)> adminSections(BuildContext context) {
+  final st = context.st;
+  return [
       (context.L('المالية والمبيعات', 'Finance & sales'), [
         (Icons.query_stats_rounded, context.L('التقارير المالية', 'Finance'), const FinanceScreen(), 0),
         (Icons.local_offer_outlined, context.L('الكوبونات', 'Coupons'), const CouponsScreen(), 0),
@@ -30,6 +30,8 @@ class MoreScreen extends StatelessWidget {
         (Icons.notifications_active_outlined, context.L('تنبيهات الإدارة', 'Admin alerts'), const AdminFeedScreen(), (st.badges['notifications'] ?? 0) as int),
       ]),
       (context.L('التعليم', 'Learning'), [
+        (Icons.fact_check_outlined, context.L('نتائج الاختبارات', 'Exam results'), const ExamsScreen(), (st.badges['exams'] ?? 0) as int),
+        (Icons.category_outlined, context.L('المدربون والتصنيفات', 'Instructors & categories'), const TaxonomyScreen(), 0),
         (Icons.workspace_premium_outlined, context.L('الشهادات والقالب', 'Certificates & template'), const CertificatesAdminScreen(), 0),
         (Icons.smart_toy_outlined, context.L('فاروق', 'Farouq'), const FarouqSettingsScreen(), 0),
       ]),
@@ -41,6 +43,14 @@ class MoreScreen extends StatelessWidget {
         (Icons.backup_outlined, context.L('النسخ الاحتياطي', 'Backups'), const BackupsScreen(), 0),
       ]),
     ];
+}
+
+class MoreScreen extends StatelessWidget {
+  const MoreScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final st = context.st;
+    final groups = adminSections(context);
     return AdminPage(
       title: context.L('المزيد', 'More'),
       showBack: false,
@@ -114,6 +124,8 @@ class AdminFeedScreen extends StatelessWidget {
     switch (p.first) {
       case 'orders': if (p.length > 1) await go(context, OrderDetail(id: p[1]));
       case 'support': if (p.length > 1) await go(context, SupportThreadScreen(id: p[1]));
+      case 'exams': await go(context, p.length > 1 ? ExamResultScreen(id: p[1]) : const ExamsScreen());
+      case 'courses': if (p.length > 1) await go(context, CourseEditor(courseId: p[1], initialTab: p.length > 2 && p[2] == 'reviews' ? 3 : 0));
       case 'requests': await go(context, const RequestsScreen());
       case 'students': if (p.length > 1) await go(context, StudentProfile(id: p[1]));
     }
@@ -125,7 +137,7 @@ class AdminFeedScreen extends StatelessWidget {
           load: () async => (await _api.get('/api/v1/admin/feed')) as List,
           builder: (context, list, reload) => list.isEmpty ? ListView(children: [const SizedBox(height: 60), StateView(kind: StateKind.empty, message: context.L('لا توجد تنبيهات', 'No alerts'))]) : ListView(padding: const EdgeInsets.all(16), children: [
             for (final n in list.cast<Map>()) Padding(padding: const EdgeInsets.only(bottom: 8), child: GlassCard(onTap: () => _open(context, n['link'] as String?), padding: const EdgeInsets.all(14), child: Row(children: [
-              Icon(switch (n['kind']) { 'order' => Icons.receipt_long_rounded, 'support' => Icons.support_agent_rounded, 'device_request' => Icons.phonelink_lock_rounded, _ => Icons.notifications_none_rounded }, color: context.cs.primary),
+              Icon(switch (n['kind']) { 'order' => Icons.receipt_long_rounded, 'support' => Icons.support_agent_rounded, 'device_request' => Icons.phonelink_lock_rounded, 'exam' => Icons.fact_check_outlined, 'review' => Icons.reviews_outlined, _ => Icons.notifications_none_rounded }, color: context.cs.primary),
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(n['title'] as String? ?? '', style: context.tt.titleSmall), if (n['body'] != null) Text(n['body'] as String, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.pal.muted))])),
               Text(date(n['createdAt'] as int, ar: true, time: true), style: TextStyle(fontSize: 11, color: context.pal.muted)),

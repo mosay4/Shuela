@@ -7,14 +7,14 @@ import 'package:shuela_ui/shuela_ui.dart';
 import '../core/app_state.dart';
 import 'pages.dart';
 import 'shell.dart';
-import 'support.dart';
+import 'transfer.dart';
 
 /// Entry point when not signed in.
 class AuthGate extends StatelessWidget {
-  const AuthGate({super.key, this.expired = false});
-  final bool expired;
+  const AuthGate({super.key, this.endedBy});
+  final String? endedBy; // why the last session ended, when it did
   @override
-  Widget build(BuildContext context) => LoginScreen(expired: expired);
+  Widget build(BuildContext context) => LoginScreen(endedBy: endedBy);
 }
 
 Future<void> _enter(BuildContext context, String token) async {
@@ -28,7 +28,7 @@ Future<void> _enter(BuildContext context, String token) async {
 Future<bool> _handleAuthError(BuildContext context, Object e, {String? email}) async {
   if (e is ApiException && e.code == 'device_conflict') {
     final d = (e.details as Map?) ?? const {};
-    await go(context, DeviceConflictScreen(ticket: d['ticket'] as String?, pending: d['pendingRequest'] == true));
+    await go(context, DeviceConflictScreen(ticket: d['ticket'] as String?, onToken: _enter));
     return true;
   }
   if (e is ApiException && e.code == 'email_unverified') {
@@ -63,8 +63,8 @@ class _AuthScaffold extends StatelessWidget {
 }
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.expired = false});
-  final bool expired;
+  const LoginScreen({super.key, this.endedBy});
+  final String? endedBy;
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
@@ -79,7 +79,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.expired) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) showToast(context, context.s.ar ? 'انتهت الجلسة، سجّل الدخول من جديد' : 'Session ended, please sign in again'); });
+    if (widget.endedBy != null) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) showToast(context, widget.endedBy == 'session_device_moved' ? context.t('device.moved_here') : context.s.ar ? 'انتهت الجلسة، سجّل الدخول من جديد' : 'Session ended, please sign in again'); });
   }
 
   Future<void> _login() async {
@@ -196,8 +196,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _terms = false, _busy = false, _obscure = true;
 
   String? _nameRule(String? v) {
-    final parts = (v ?? '').trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-    return parts.length < 4 ? context.t('auth.full_name') : null;
+    // Two names or more (owner, 21-12); a single name is not enough for a certificate.
+    final parts = (v ?? '').trim().split(RegExp(r'\s+')).where((p) => p.length >= 2);
+    return parts.length < 2 ? context.t('auth.name_rule') : null;
   }
 
   Future<void> _submit() async {
@@ -400,7 +401,7 @@ class _ForgotScreenState extends State<ForgotScreen> {
     if (_code.text.length != 6 || _pw.text.length < 8) { showToast(context, context.s.ar ? 'أدخل الرمز وكلمة مرور من ٨ أحرف على الأقل' : 'Enter the code and an 8+ character password'); return; }
     setState(() => _busy = true);
     try {
-      await AppState.I.api.post('/api/v1/auth/reset', {'email': _email.text.trim(), 'code': _code.text, 'password': _pw.text});
+      await AppState.I.api.post('/api/v1/auth/reset', {'email': _email.text.trim(), 'code': _code.text, 'newPassword': _pw.text});
       if (!mounted) return;
       showToast(context, context.t('auth.reset_done'), success: true);
       Navigator.maybePop(context);
@@ -467,74 +468,6 @@ class _LinkGoogleScreenState extends State<LinkGoogleScreen> {
       ShuelaField(controller: _pw, hint: s.t('auth.password'), icon: Icons.lock_outline_rounded, obscure: true),
       const SizedBox(height: 20),
       PrimaryButton(label: s.t('common.confirm'), loading: _busy, onPressed: _link),
-    ]);
-  }
-}
-
-class DeviceConflictScreen extends StatefulWidget {
-  const DeviceConflictScreen({super.key, this.ticket, this.pending = false});
-  final String? ticket;
-  final bool pending;
-  @override
-  State<DeviceConflictScreen> createState() => _DeviceConflictScreenState();
-}
-
-class _DeviceConflictScreenState extends State<DeviceConflictScreen> {
-  late bool _pending = widget.pending;
-
-  Future<void> _request() async {
-    final s = context.s;
-    final reason = TextEditingController();
-    final sent = await showGlassSheet<bool>(context, builder: (ctx) {
-      var busy = false;
-      return StatefulBuilder(builder: (ctx, set) => Padding(
-        padding: const EdgeInsets.fromLTRB(22, 18, 22, 22),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(s.t('device.request_btn'), style: ctx.tt.titleLarge, textAlign: TextAlign.center),
-          const SizedBox(height: 16),
-          ShuelaField(controller: reason, hint: s.t('device.reason_hint'), maxLines: 4, maxLength: 500),
-          const SizedBox(height: 16),
-          PrimaryButton(label: s.t('device.send'), loading: busy, onPressed: () async {
-            if (reason.text.trim().length < 3) { showToast(ctx, s.t('device.reason_hint')); return; }
-            set(() => busy = true);
-            try {
-              await AppState.I.api.post('/api/v1/auth/device-request', {'ticket': widget.ticket, 'reason': reason.text.trim()});
-              if (ctx.mounted) Navigator.pop(ctx, true);
-            } catch (e) {
-              set(() => busy = false);
-              if (e is ApiException && e.code == 'request_pending' && ctx.mounted) { Navigator.pop(ctx, true); return; }
-              if (ctx.mounted) showError(ctx, e);
-            }
-          }),
-        ]),
-      ));
-    });
-    if (sent == true && mounted) {
-      setState(() => _pending = true);
-      Sounds.play(Tone.success, volume: 0.4);
-      showToast(context, s.t('device.request_sent'), success: true);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = context.s;
-    return _AuthScaffold(showBack: true, children: [
-      const SizedBox(height: 30),
-      Center(child: Reveal(child: Container(width: 96, height: 96, decoration: BoxDecoration(shape: BoxShape.circle, color: context.cs.primary.withValues(alpha: 0.1)), child: Icon(Icons.phonelink_lock_rounded, size: 44, color: context.cs.primary)))),
-      const SizedBox(height: 22),
-      Text(s.t('device.conflict_title'), textAlign: TextAlign.center, style: context.tt.headlineSmall),
-      const SizedBox(height: 12),
-      Text(s.t('device.conflict_body'), textAlign: TextAlign.center, style: context.tt.bodyLarge?.copyWith(color: context.pal.muted)),
-      const SizedBox(height: 28),
-      AnimatedSwitcher(
-        duration: const Duration(milliseconds: 300),
-        child: _pending
-            ? GlassCard(key: const ValueKey('p'), child: Row(children: [Icon(Icons.hourglass_top_rounded, color: context.cs.primary), const SizedBox(width: 12), Expanded(child: Text(s.t('device.pending'), style: context.tt.titleMedium))]))
-            : PrimaryButton(key: const ValueKey('b'), label: s.t('device.request_btn'), onPressed: widget.ticket == null ? null : _request),
-      ),
-      const SizedBox(height: 12),
-      SoftButton(label: s.t('device.contact_support'), leading: const Icon(Icons.support_agent_rounded), onPressed: () => go(context, const SupportScreen())),
     ]);
   }
 }

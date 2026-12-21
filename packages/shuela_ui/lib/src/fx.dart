@@ -4,8 +4,6 @@
 // • DayNightToggle — one switch: sun and clouds by day, moon and stars by night.
 // • LanguageGlobe — a globe button with the flag of the current language; switching plays a short
 //   globe flight between Saudi Arabia and the United States.
-// • AnimatedWordmark — the opening motion: «شعله» appears, stretches to «شـــعــــله», the ع falls
-//   and the flame bursts in its place.
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -592,135 +590,6 @@ class GlobePainter extends CustomPainter {
   bool shouldRepaint(GlobePainter o) => o.lon0 != lon0 || o.arc != arc || o.lat0 != lat0;
 }
 
-// ────────────────────────── AnimatedWordmark ─────────────────────────
-
-/// Opening motion of the name. Total ≈ 2.4 s; calls [onDone] at the end. The resting state matches
-/// [ShuelaWordmark] exactly, so it can hand over without a jump.
-class AnimatedWordmark extends StatefulWidget {
-  const AnimatedWordmark({super.key, this.fontSize = 56, this.onDone, this.subtitle, this.play = true});
-  final double fontSize;
-  final VoidCallback? onDone;
-  final String? subtitle;
-  final bool play;
-  @override
-  State<AnimatedWordmark> createState() => _AnimatedWordmarkState();
-}
-
-class _AnimatedWordmarkState extends State<AnimatedWordmark> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2600));
-  bool _burst = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _c.addListener(() {
-      if (!_burst && _c.value >= 0.56) { _burst = true; Sounds.play(Tone.ignite, volume: 0.6); HapticFeedback.lightImpact(); }
-    });
-    if (widget.play) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        if (reduceMotion(context)) { _c.value = 1; widget.onDone?.call(); return; }
-        Sounds.play(Tone.splash, volume: 0.45);
-        _c.forward().whenComplete(() => widget.onDone?.call());
-      });
-    } else {
-      _c.value = 1;
-    }
-  }
-
-  @override
-  void dispose() { _c.dispose(); super.dispose(); }
-
-  double _seg(double t, double a, double b) => ((t - a) / (b - a)).clamp(0.0, 1.0);
-
-  @override
-  Widget build(BuildContext context) {
-    final fs = widget.fontSize;
-    final color = Theme.of(context).colorScheme.onSurface;
-    final style = TextStyle(fontSize: fs, fontWeight: FontWeight.w800, color: color, height: 1.25);
-    final ainW = _measure('ـعـ', style).width;
-    final flameH = fs * 1.15;
-    final flameW = flameH * kFlameAspect;
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (context, _) {
-        final t = _c.value;
-        final appear = Curves.easeOutCubic.transform(_seg(t, 0, 0.24));
-        final stretch = Curves.easeInOutCubic.transform(_seg(t, 0.24, 0.47));
-        final fall = Curves.easeInQuad.transform(_seg(t, 0.5, 0.78));
-        final burst = _seg(t, 0.55, 0.85);
-        final settle = Curves.easeInOutCubic.transform(_seg(t, 0.56, 0.8));
-        final sub = Curves.easeOut.transform(_seg(t, 0.8, 1));
-        // Connectors: none → long (stretch) → the wordmark's resting length.
-        final conn = fs * (0.62 * stretch - (0.62 - kWordmarkConnector) * settle);
-        final slotW = ainW + (flameW - ainW) * settle;
-        final flameScale = burst == 0 ? 0.0 : Curves.elasticOut.transform(burst);
-        return Column(mainAxisSize: MainAxisSize.min, children: [
-          Opacity(
-            opacity: appear,
-            child: Transform.translate(
-              offset: Offset(0, (1 - appear) * fs * 0.35),
-              child: _MaybeBlur(
-                sigma: (1 - appear) * 6,
-                child: Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text('شـ', style: style),
-                    Kashida(width: conn, style: style),
-                    SizedBox(
-                      width: slotW,
-                      height: flameH + fs * 0.22,
-                      child: Stack(clipBehavior: Clip.none, alignment: Alignment.bottomCenter, children: [
-                        // The ع falls away.
-                        if (fall < 1)
-                          Positioned(
-                            bottom: 0,
-                            child: Opacity(
-                              opacity: 1 - fall,
-                              child: Transform.translate(offset: Offset(fs * 0.15 * fall, fs * 1.6 * fall), child: Transform.rotate(angle: 0.6 * fall, child: Text('ـعـ', style: style))),
-                            ),
-                          ),
-                        // The flame bursts in its place.
-                        if (flameScale > 0)
-                          Positioned(
-                            bottom: fs * 0.22,
-                            child: Transform.scale(
-                              scale: flameScale,
-                              alignment: Alignment.bottomCenter,
-                              child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
-                                Container(width: flameW * 1.6, height: flameH * 0.9, decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: kFlameEmber.withValues(alpha: 0.45 * (1 - sub * 0.6)), blurRadius: fs * 0.9, spreadRadius: fs * 0.05)])),
-                                FlameLogo(height: flameH),
-                              ]),
-                            ),
-                          ),
-                        if (burst > 0 && burst < 1) Positioned.fill(child: CustomPaint(painter: _SparkPainter(burst, fs))),
-                      ]),
-                    ),
-                    Kashida(width: conn, style: style),
-                    Text('ـلـه', style: style),
-                  ]),
-                ),
-              ),
-            ),
-          ),
-          if (widget.subtitle != null) ...[
-            SizedBox(height: fs * 0.2),
-            Opacity(opacity: sub, child: Transform.translate(offset: Offset(0, (1 - sub) * 10), child: Text(widget.subtitle!, textAlign: TextAlign.center, style: TextStyle(fontSize: fs * 0.3, fontWeight: FontWeight.w700, color: color.withValues(alpha: 0.6))))),
-          ],
-        ]);
-      },
-    );
-  }
-}
-
-class _MaybeBlur extends StatelessWidget {
-  const _MaybeBlur({required this.sigma, required this.child});
-  final double sigma;
-  final Widget child;
-  @override
-  Widget build(BuildContext context) => sigma < 0.05 ? child : ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma), child: child);
-}
-
 Size _measure(String text, TextStyle style) {
   final tp = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.rtl, maxLines: 1)..layout();
   return tp.size;
@@ -737,25 +606,6 @@ class Kashida extends StatelessWidget {
     final m = _measure('ـ', style);
     return SizedBox(width: width, height: m.height, child: FittedBox(fit: BoxFit.fill, child: Text('ـ', style: style)));
   }
-}
-
-class _SparkPainter extends CustomPainter {
-  _SparkPainter(this.t, this.fs);
-  final double t, fs;
-  @override
-  void paint(Canvas canvas, Size s) {
-    final c = Offset(s.width / 2, s.height * 0.55);
-    final rnd = math.Random(3);
-    for (var i = 0; i < 14; i++) {
-      final a = -math.pi / 2 + (rnd.nextDouble() - 0.5) * math.pi * 1.4;
-      final d = fs * (0.4 + rnd.nextDouble() * 0.9) * Curves.easeOut.transform(t);
-      final p = c + Offset(math.cos(a) * d, math.sin(a) * d);
-      final col = Color.lerp(kFlameEmber, const Color(0xFFFFC14D), rnd.nextDouble())!;
-      canvas.drawCircle(p, fs * 0.035 * (1 - t), Paint()..color = col.withValues(alpha: 1 - t));
-    }
-  }
-  @override
-  bool shouldRepaint(_SparkPainter o) => o.t != t;
 }
 
 /// Looping three-dot loader in the flame gradient (replaces spinner circles).

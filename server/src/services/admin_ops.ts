@@ -35,7 +35,8 @@ export async function dashboard(c: Ctx) {
     courses: await one("SELECT COUNT(*) n FROM courses WHERE deleted_at IS NULL AND status = 'published'"),
     revenueToday: await revenue(day0), revenueMonth: await revenue(month0),
     pendingOrders: await one("SELECT COUNT(*) n FROM orders WHERE status = 'pending_review'"),
-    pendingDevices: await one("SELECT COUNT(*) n FROM device_requests WHERE status = 'pending'"),
+    pendingDevices: await one("SELECT COUNT(*) n FROM device_requests WHERE status = 'pending' AND escalated = 1"),
+    pendingExams: await one("SELECT COUNT(*) n FROM exam_attempts WHERE status = 'submitted' AND published_at IS NULL"),
     pendingNames: await one("SELECT COUNT(*) n FROM name_requests WHERE status = 'pending'"),
     certificates: await one("SELECT COUNT(*) n FROM certificates WHERE status = 'valid'"),
     passed: await one('SELECT COUNT(DISTINCT user_id || course_id) n FROM exam_attempts WHERE passed = 1 AND published_at IS NOT NULL'),
@@ -49,8 +50,9 @@ export async function badges(c: Ctx) {
   const one = async (sql: string) => (await c.deps.db.get<any>(sql))?.n ?? 0;
   return {
     orders: await one("SELECT COUNT(*) n FROM orders WHERE status = 'pending_review'"),
-    requests: await one("SELECT (SELECT COUNT(*) FROM device_requests WHERE status = 'pending') + (SELECT COUNT(*) FROM name_requests WHERE status = 'pending') n"),
+    requests: await one("SELECT (SELECT COUNT(*) FROM device_requests WHERE status = 'pending' AND escalated = 1) + (SELECT COUNT(*) FROM name_requests WHERE status = 'pending') n"),
     support: await one('SELECT COALESCE(SUM(unread_admin),0) n FROM support_threads'),
+    exams: await one("SELECT COUNT(*) n FROM exam_attempts WHERE status = 'submitted' AND published_at IS NULL"),
     notifications: await one(`SELECT COUNT(*) n FROM admin_notifications WHERE created_at > ${now(c) - DAY}`),
   };
 }
@@ -86,7 +88,7 @@ export async function deviceRequests(c: Ctx) {
   return c.deps.db.all(`SELECT r.id, r.status, r.reason, r.new_model AS newModel, r.new_platform AS newPlatform, r.created_at AS createdAt, r.decided_at AS decidedAt, r.decision_note AS note,
       u.id AS userId, u.full_name AS name, u.public_id AS publicId, u.email, u.whatsapp, d.model AS oldModel, d.bound_at AS oldBoundAt
     FROM device_requests r JOIN users u ON u.id = r.user_id LEFT JOIN devices d ON d.id = r.old_device_id
-    WHERE (? = 'all' OR r.status = ?) ORDER BY r.created_at DESC LIMIT 200`, [status, status]);
+    WHERE r.escalated = 1 AND (? = 'all' OR r.status = ?) ORDER BY r.created_at DESC LIMIT 200`, [status, status]);
 }
 
 export async function nameRequests(c: Ctx) {

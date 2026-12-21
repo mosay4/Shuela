@@ -3,6 +3,7 @@
 import type { Ctx, Deps } from '../context.ts';
 import { forbidden, notFound } from '../lib/http.ts';
 import { makeSignedToken, readSignedToken } from '../lib/crypto.ts';
+import { nameComplete } from '../lib/validate.ts';
 import { parse } from './audit.ts';
 import { publishedConfig, rules, loadCatalog } from './config.ts';
 import { subscriptionState, subscriptionsForUser, DAY } from './entitlement.ts';
@@ -35,7 +36,7 @@ export async function courseSummary(deps: Deps, c: any) {
   const inst = c.instructor_id ? await deps.db.get<any>('SELECT name_ar, name_en, photo_file FROM instructors WHERE id = ?', [c.instructor_id]) : null;
   const rating = await deps.db.get<any>("SELECT AVG(stars) avg, COUNT(*) n FROM reviews WHERE course_id = ? AND status = 'visible'", [c.id]);
   return {
-    id: c.id, categoryId: c.category_id, title: { ar: c.title_ar, en: c.title_en }, summary: { ar: c.summary_ar, en: c.summary_en },
+    id: c.id, categoryId: c.category_id, title: { ar: c.title_ar, en: c.title_en }, summary: { ar: c.summary_ar, en: c.summary_en }, card: { ar: c.card_ar, en: c.card_en }, displayCurrency: c.display_currency,
     level: c.level, cover: c.cover_file, icon: c.icon,
     instructor: inst ? { name: { ar: inst.name_ar, en: inst.name_en }, photo: inst.photo_file } : null,
     lessons: stats.lessons, totalSec: stats.secs,
@@ -98,7 +99,7 @@ export async function meHome(c: Ctx) {
     me: {
       id: u.id, publicId: u.public_id, fullName: u.full_name, email: u.email, emailVerified: !!u.email_verified, whatsapp: u.whatsapp, countryCode: u.country_code,
       avatar: u.avatar_file, nameConfirmed: !!u.name_confirmed_at, nameLocked: !!u.name_locked, lang: u.lang, createdAt: u.created_at,
-      profileIncomplete: !u.whatsapp || u.full_name.trim().split(/\s+/).length < 4,
+      profileIncomplete: !u.whatsapp || !nameComplete(u.full_name),
     },
     subscriptions: subs.map((s) => ({ ...s, fill: fills[s.courseId] ?? 0, policy: undefined })),
     orders: pending, lastWatch: last, unreadNotifications: unread?.n ?? 0, unreadSupport: support?.n ?? 0, serverTime: c.deps.clock.now(),
@@ -133,7 +134,7 @@ export async function courseDetail(c: Ctx, id: string, allowDraft = false) {
     instructor: inst ? { name: { ar: inst.name_ar, en: inst.name_en }, bio: { ar: inst.bio_ar, en: inst.bio_en }, photo: inst.photo_file } : null,
     sections: tree.map(({ s, lessons }) => ({
       id: s.id, title: { ar: s.title_ar, en: s.title_en },
-      lessons: lessons.map((l) => ({ id: l.id, title: { ar: l.title_ar, en: l.title_en }, durationSec: l.duration_sec })),
+      lessons: lessons.map((l) => ({ id: l.id, title: { ar: l.title_ar, en: l.title_en }, short: { ar: l.short_ar, en: l.short_en }, thumb: l.thumb_file, durationSec: l.duration_sec })),
     })),
     reviews: reviews.map((x) => ({ ...x, name: x.name.split(' ')[0] })), personal,
   };
@@ -158,7 +159,7 @@ export async function learn(c: Ctx, courseId: string) {
     const watched = valid ? p.watched_sec : 0;
     const need = l.duration_sec * thr;
     return {
-      id: l.id, title: { ar: l.title_ar, en: l.title_en }, description: { ar: l.description_ar, en: l.description_en },
+      id: l.id, title: { ar: l.title_ar, en: l.title_en }, short: { ar: l.short_ar, en: l.short_en }, description: { ar: l.description_ar, en: l.description_en },
       durationSec: l.duration_sec, thumb: l.thumb_file, hasVideo: l.video_kind !== 'none',
       fill: need > 0 ? Math.min(1, watched / need) : 0, done: !!(valid && (p.completed_at || (need > 0 && watched >= need))),
       position: valid ? p.last_position : 0, saved: saved.has(l.id),

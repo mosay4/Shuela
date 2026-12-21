@@ -7,12 +7,13 @@ import '../core/app_state.dart';
 import 'account.dart';
 import 'auth.dart';
 import 'certificates.dart';
+import 'farouq_float.dart';
 import 'home.dart';
 import 'my_courses.dart';
 
 class ShellController extends InheritedWidget {
   const ShellController({super.key, required this.selectTab, required super.child});
-  final void Function(int tab, {String? category}) selectTab;
+  final void Function(int tab) selectTab;
   static ShellController? of(BuildContext c) => c.getInheritedWidgetOfExactType<ShellController>();
   @override
   bool updateShouldNotify(ShellController old) => false;
@@ -33,20 +34,26 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    AppState.I.syncDevice();
   }
 
   @override
   void dispose() { WidgetsBinding.instance.removeObserver(this); super.dispose(); }
 
+  DateTime? _left;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.resumed) { AppState.I.refreshHome().catchError((_) {}); AppState.I.refreshCatalog().catchError((_) {}); }
+    if (s == AppLifecycleState.paused) _left = DateTime.now();
+    if (s == AppLifecycleState.resumed) {
+      // Leaving the app and coming back brings the floating Farouq back (a quick glance elsewhere does not).
+      if (_left != null && DateTime.now().difference(_left!) > const Duration(seconds: 20)) AppState.I.farouqHidden.value = false;
+      AppState.I.refreshHome().catchError((_) {}); AppState.I.refreshCatalog().catchError((_) {}); }
   }
 
-  void _select(int i, {String? category}) {
+  void _select(int i) {
     if (i == _tab) { if (i == 0) _homeKey.currentState?.scrollToTop(); }
     setState(() => _tab = i);
-    if (category != null) _homeKey.currentState?.selectCategory(category);
     AppState.I.ambient.pulse(0.6);
   }
 
@@ -66,10 +73,13 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
         onPopInvokedWithResult: (didPop, _) { if (!didPop) _select(0); },
         child: Scaffold(
           extendBody: true,
-          body: FadeThroughStack(
-            index: _tab,
-            children: [for (var i = 0; i < _pages.length; i++) i == 0 || context.app.signedIn ? _pages[i] : _GuestGate(index: i)],
-          ),
+          body: Stack(children: [
+            Positioned.fill(child: FadeThroughStack(
+              index: _tab,
+              children: [for (var i = 0; i < _pages.length; i++) i == 0 || context.app.signedIn ? _pages[i] : _GuestGate(index: i)],
+            )),
+            if (_tab == 0 && context.app.visible('home.farouq_float')) const Positioned.fill(child: FarouqFloat()),
+          ]),
           bottomNavigationBar: _NavBar(items: items, index: _tab, onTap: _select),
         ),
       ),

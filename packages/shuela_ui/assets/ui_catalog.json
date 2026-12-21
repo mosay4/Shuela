@@ -75,8 +75,8 @@
   },
   "auth.full_name": {
    "screen": "auth",
-   "ar": "الاسم الرباعي كما سيظهر في الشهادة",
-   "en": "Full four-part name (as on certificate)",
+   "ar": "الاسم كما سيظهر في الشهادة",
+   "en": "Full name (as on certificate)",
    "max": 160
   },
   "auth.whatsapp": {
@@ -237,32 +237,26 @@
   },
   "auth.complete_profile_hint": {
    "screen": "auth",
-   "ar": "أكمل اسمك الرباعي ورقم واتساب لإكمال حسابك",
-   "en": "Add your four-part name and WhatsApp to finish",
+   "ar": "أكمل اسمك ورقم واتساب لإكمال حسابك",
+   "en": "Add your name and WhatsApp to finish",
    "max": 160
   },
   "device.conflict_title": {
    "screen": "device",
-   "ar": "حسابك مرتبط بجهاز آخر",
-   "en": "Account linked to another device",
+   "ar": "حسابك مفعّل على هاتف آخر",
+   "en": "Your account is active on another phone",
    "max": 300
   },
   "device.conflict_body": {
    "screen": "device",
-   "ar": "حسابك مرتبط بجهاز آخر. لاستخدام حسابك على هذا الجهاز، يرجى تقديم طلب تغيير الجهاز",
-   "en": "Your account is linked to another device. To use it on this device, please submit a device change request",
+   "ar": "الحساب يعمل على هاتف واحد فقط. أرسل طلب النقل، ثم افتح شعلة في هاتفك القديم ووافق عليه.",
+   "en": "An account works on one phone only. Send the transfer request, then open SHUELA on your old phone and approve it.",
    "max": 300
   },
   "device.request_btn": {
    "screen": "device",
-   "ar": "طلب تغيير الجهاز",
-   "en": "Request device change",
-   "max": 300
-  },
-  "device.contact_support": {
-   "screen": "device",
-   "ar": "التواصل مع الدعم الفني",
-   "en": "Contact support",
+   "ar": "إرسال طلب نقل الحساب",
+   "en": "Send transfer request",
    "max": 300
   },
   "device.reason_hint": {
@@ -277,16 +271,10 @@
    "en": "Send request",
    "max": 300
   },
-  "device.request_sent": {
-   "screen": "device",
-   "ar": "تم إرسال طلبك للإدارة، وسيصلك إشعار بعد المراجعة",
-   "en": "Your request was sent. You'll be notified after review",
-   "max": 300
-  },
   "device.pending": {
    "screen": "device",
-   "ar": "طلب تغيير الجهاز قيد المراجعة",
-   "en": "Device change request under review",
+   "ar": "طلبك عند الإدارة، وسيُفتح حسابك هنا فور الموافقة",
+   "en": "Your request is with the administration; your account opens here once approved",
    "max": 300
   },
   "nav.home": {
@@ -331,18 +319,6 @@
    "en": "Sign in",
    "max": 160
   },
-  "home.continue_learning": {
-   "screen": "home",
-   "ar": "متابعة التعلم",
-   "en": "Continue learning",
-   "max": 160
-  },
-  "home.all": {
-   "screen": "home",
-   "ar": "الكل",
-   "en": "All",
-   "max": 160
-  },
   "home.subscribe": {
    "screen": "home",
    "ar": "اشترك الآن",
@@ -373,34 +349,10 @@
    "en": "learners",
    "max": 160
   },
-  "home.lessons": {
-   "screen": "home",
-   "ar": "درسًا",
-   "en": "lessons",
-   "max": 160
-  },
-  "home.hours": {
-   "screen": "home",
-   "ar": "ساعات",
-   "en": "hours",
-   "max": 160
-  },
   "home.discount": {
    "screen": "home",
    "ar": "خصم",
    "en": "OFF",
-   "max": 160
-  },
-  "home.farouq_need_sub": {
-   "screen": "home",
-   "ar": "فاروق متاح للمشتركين في دورة فعّالة",
-   "en": "Farouq is available with an active course",
-   "max": 160
-  },
-  "home.choose_course": {
-   "screen": "home",
-   "ar": "اختر الدورة",
-   "en": "Choose a course",
    "max": 160
   },
   "home.empty": {
@@ -433,12 +385,6 @@
    "en": "Advanced",
    "max": 24
   },
-  "course.about": {
-   "screen": "course",
-   "ar": "نبذة عن الدورة",
-   "en": "About this course",
-   "max": 160
-  },
   "course.outcomes": {
    "screen": "course",
    "ar": "ماذا ستتعلم",
@@ -469,22 +415,10 @@
    "en": "Reviews",
    "max": 160
   },
-  "course.write_review": {
-   "screen": "course",
-   "ar": "اكتب رأيك",
-   "en": "Write a review",
-   "max": 160
-  },
   "course.no_reviews": {
    "screen": "course",
    "ar": "لا توجد مراجعات بعد",
    "en": "No reviews yet",
-   "max": 160
-  },
-  "course.review_hint": {
-   "screen": "course",
-   "ar": "شاركنا تجربتك مع الدورة",
-   "en": "Share your experience",
    "max": 160
   },
   "course.review_sent": {
@@ -495,8 +429,8 @@
   },
   "course.admin_reply": {
    "screen": "course",
-   "ar": "رد الإدارة",
-   "en": "Reply from SHUELA",
+   "ar": "رد المدرب",
+   "en": "Reply from the trainer",
    "max": 160
   },
   "course.expired": {
@@ -509,18 +443,6 @@
    "screen": "course",
    "ar": "جدّد الاشتراك",
    "en": "Renew",
-   "max": 160
-  },
-  "course.lesson_count": {
-   "screen": "course",
-   "ar": "درس",
-   "en": "lessons",
-   "max": 160
-  },
-  "course.minutes": {
-   "screen": "course",
-   "ar": "دقيقة",
-   "en": "min",
    "max": 160
   },
   "course.open_course": {
@@ -691,40 +613,10 @@
    "en": "My courses",
    "max": 300
   },
-  "learn.start": {
-   "screen": "learn",
-   "ar": "البداية",
-   "en": "Start",
-   "max": 300
-  },
-  "learn.end": {
-   "screen": "learn",
-   "ar": "النهاية",
-   "en": "End",
-   "max": 300
-  },
   "learn.remaining": {
    "screen": "learn",
    "ar": "متبقي",
    "en": "Left",
-   "max": 300
-  },
-  "learn.day": {
-   "screen": "learn",
-   "ar": "يوم",
-   "en": "days",
-   "max": 300
-  },
-  "learn.hour": {
-   "screen": "learn",
-   "ar": "ساعة",
-   "en": "h",
-   "max": 300
-  },
-  "learn.minute": {
-   "screen": "learn",
-   "ar": "دقيقة",
-   "en": "m",
    "max": 300
   },
   "learn.empty": {
@@ -769,24 +661,6 @@
    "en": "Your subscription ended. Your progress and certificates are kept",
    "max": 300
   },
-  "learn.section_lessons": {
-   "screen": "learn",
-   "ar": "دروس المحور",
-   "en": "Section lessons",
-   "max": 300
-  },
-  "learn.watch": {
-   "screen": "learn",
-   "ar": "مشاهدة",
-   "en": "Watch",
-   "max": 300
-  },
-  "learn.resume": {
-   "screen": "learn",
-   "ar": "متابعة",
-   "en": "Resume",
-   "max": 300
-  },
   "learn.view_result": {
    "screen": "learn",
    "ar": "عرض النتيجة",
@@ -795,8 +669,8 @@
   },
   "learn.awaiting_result": {
    "screen": "learn",
-   "ar": "بانتظار النتيجة",
-   "en": "Awaiting result",
+   "ar": "سيتم إعلامك بالنتيجة فور الانتهاء من التصحيح",
+   "en": "You will be notified once grading is done",
    "max": 300
   },
   "player.explain": {
@@ -875,12 +749,6 @@
    "screen": "player",
    "ar": "تشغيل تلقائي",
    "en": "Autoplay",
-   "max": 300
-  },
-  "player.attachments": {
-   "screen": "player",
-   "ar": "المرفقات",
-   "en": "Attachments",
    "max": 300
   },
   "player.no_video": {
@@ -999,20 +867,14 @@
   },
   "farouq.explain_prompt": {
    "screen": "farouq",
-   "ar": "اشرح لي هذا المقطع",
-   "en": "Explain this part",
+   "ar": "اشرح لي هذه النقطة",
+   "en": "Explain this point",
    "max": 400
   },
   "farouq.limit_reached": {
    "screen": "farouq",
    "ar": "وصلت إلى الحد المسموح لهذا اليوم. يمكنك المتابعة غدًا",
    "en": "You've reached today's limit. Continue tomorrow",
-   "max": 400
-  },
-  "farouq.attach": {
-   "screen": "farouq",
-   "ar": "إرفاق",
-   "en": "Attach",
    "max": 400
   },
   "farouq.camera": {
@@ -1045,12 +907,6 @@
    "en": "Final exam",
    "max": 400
   },
-  "exam.answered": {
-   "screen": "exam",
-   "ar": "تمت الإجابة على",
-   "en": "Answered",
-   "max": 400
-  },
   "exam.of": {
    "screen": "exam",
    "ar": "من",
@@ -1081,12 +937,6 @@
    "en": "Some questions are unanswered",
    "max": 400
   },
-  "exam.submitted": {
-   "screen": "exam",
-   "ar": "تم تسليم اختبارك بنجاح. سيتم إعلامك بالنتيجة فور الانتهاء من تصحيح الاختبار",
-   "en": "Your exam was submitted. You'll be notified once grading is complete",
-   "max": 400
-  },
   "exam.true": {
    "screen": "exam",
    "ar": "صح",
@@ -1097,12 +947,6 @@
    "screen": "exam",
    "ar": "خطأ",
    "en": "False",
-   "max": 400
-  },
-  "exam.awaiting": {
-   "screen": "exam",
-   "ar": "بانتظار النتيجة",
-   "en": "Awaiting result",
    "max": 400
   },
   "exam.passed": {
@@ -1381,12 +1225,6 @@
    "en": "Student ID",
    "max": 300
   },
-  "account.active_until": {
-   "screen": "account",
-   "ar": "فعّال حتى",
-   "en": "Active until",
-   "max": 300
-  },
   "account.sounds": {
    "screen": "account",
    "ar": "الأصوات",
@@ -1573,34 +1411,16 @@
    "en": "Our guest",
    "max": 160
   },
-  "home.packages": {
-   "screen": "home",
-   "ar": "الباقات",
-   "en": "Packages",
-   "max": 160
-  },
   "home.courses_title": {
    "screen": "home",
-   "ar": "الدورات",
-   "en": "Courses",
-   "max": 160
-  },
-  "home.courses_count": {
-   "screen": "home",
-   "ar": "دورة",
-   "en": "courses",
+   "ar": "الدورات التدريبية",
+   "en": "Training courses",
    "max": 160
   },
   "farouq.cta": {
    "screen": "home",
-   "ar": "اسأل فاروق",
-   "en": "Ask Farouq",
-   "max": 160
-  },
-  "farouq.home_hint": {
-   "screen": "home",
-   "ar": "يشرح لك الدروس ويجيب أسئلتك",
-   "en": "Explains lessons and answers your questions",
+   "ar": "تحدّث مع فاروق",
+   "en": "Talk to Farouq",
    "max": 160
   },
   "account.theme_day": {
@@ -1650,6 +1470,288 @@
    "ar": "تغيير اللغة",
    "en": "Change language",
    "max": 160
+  },
+  "auth.name_rule": {
+   "screen": "auth",
+   "ar": "اكتب اسمين على الأقل، مثل: محمد علي",
+   "en": "Write at least two names, e.g. Mohammed Ali",
+   "max": 160
+  },
+  "home.subscribe_short": {
+   "screen": "home",
+   "ar": "اشترك",
+   "en": "Join",
+   "max": 160
+  },
+  "home.renew_short": {
+   "screen": "home",
+   "ar": "جدّد",
+   "en": "Renew",
+   "max": 160
+  },
+  "home.pending_short": {
+   "screen": "home",
+   "ar": "قيد المراجعة",
+   "en": "In review",
+   "max": 160
+  },
+  "farouq.bubble_ask": {
+   "screen": "farouq",
+   "ar": "اسأل الأستاذ فاروق",
+   "en": "Ask Mr. Farouq",
+   "max": 160
+  },
+  "farouq.bubble_courses": {
+   "screen": "farouq",
+   "ar": "استفسر عن الدورات",
+   "en": "Ask about the courses",
+   "max": 160
+  },
+  "farouq.drop_here": {
+   "screen": "farouq",
+   "ar": "أفلته هنا لإخفائه",
+   "en": "Drop here to hide",
+   "max": 160
+  },
+  "farouq.hidden_hint": {
+   "screen": "farouq",
+   "ar": "تجد فاروق دائمًا في الزر أسفل الدورات",
+   "en": "You can always find Farouq in the button below the courses",
+   "max": 160
+  },
+  "farouq.general": {
+   "screen": "farouq",
+   "ar": "استشارة عامة",
+   "en": "General advice",
+   "max": 160
+  },
+  "farouq.general_hello": {
+   "screen": "farouq",
+   "ar": "أهلًا بك! اسألني عن أي دورة: محتواها أو سعرها أو أيها يناسبك.",
+   "en": "Hi! Ask me about any course: its content, price, or which one suits you.",
+   "max": 160
+  },
+  "farouq.course_hello": {
+   "screen": "farouq",
+   "ar": "اسألني عن أي جزء من الدورة، وسأشرحه لك بأسلوب بسيط ومن محتوى الدروس نفسها.",
+   "en": "Ask me about any part of the course and I will explain it from the lessons themselves.",
+   "max": 160
+  },
+  "farouq.listen": {
+   "screen": "farouq",
+   "ar": "استمع للشرح",
+   "en": "Listen",
+   "max": 160
+  },
+  "farouq.stop": {
+   "screen": "farouq",
+   "ar": "إيقاف",
+   "en": "Stop",
+   "max": 160
+  },
+  "farouq.photo": {
+   "screen": "farouq",
+   "ar": "صورة من الهاتف",
+   "en": "Photo",
+   "max": 160
+  },
+  "farouq.listening": {
+   "screen": "farouq",
+   "ar": "أستمع إليك… تحدّث الآن",
+   "en": "Listening… speak now",
+   "max": 160
+  },
+  "farouq.mic_unavailable": {
+   "screen": "farouq",
+   "ar": "التعرّف على الصوت غير متاح في هذا الهاتف أو لم تُمنح صلاحية الميكروفون",
+   "en": "Speech recognition is unavailable or the microphone permission was denied",
+   "max": 160
+  },
+  "farouq.voice_note": {
+   "screen": "farouq",
+   "ar": "رسالة صوتية",
+   "en": "Voice message",
+   "max": 160
+  },
+  "player.title": {
+   "screen": "player",
+   "ar": "مشاهدة الدرس",
+   "en": "Lesson",
+   "max": 160
+  },
+  "player.more": {
+   "screen": "player",
+   "ar": "عرض المزيد من التفاصيل",
+   "en": "Show more details",
+   "max": 160
+  },
+  "player.less": {
+   "screen": "player",
+   "ar": "إخفاء التفاصيل",
+   "en": "Hide details",
+   "max": 160
+  },
+  "player.up_next": {
+   "screen": "player",
+   "ar": "الدروس التالية",
+   "en": "Up next",
+   "max": 160
+  },
+  "learn.left_of_sub": {
+   "screen": "learn",
+   "ar": "متبقي من الاشتراك",
+   "en": "Left of your subscription",
+   "max": 160
+  },
+  "learn.course_lessons": {
+   "screen": "learn",
+   "ar": "دروس الدورة",
+   "en": "Course lessons",
+   "max": 160
+  },
+  "course.details_title": {
+   "screen": "course",
+   "ar": "تفاصيل الدورة",
+   "en": "Course details",
+   "max": 160
+  },
+  "course.write_here": {
+   "screen": "course",
+   "ar": "اكتب تقييمك…",
+   "en": "Write your review…",
+   "max": 160
+  },
+  "course.pick_stars": {
+   "screen": "course",
+   "ar": "اختر عدد النجوم أولًا",
+   "en": "Pick the stars first",
+   "max": 160
+  },
+  "course.review_after_sub": {
+   "screen": "course",
+   "ar": "يمكنك التقييم بعد الاشتراك في الدورة",
+   "en": "You can review after joining the course",
+   "max": 160
+  },
+  "exam.sent_body": {
+   "screen": "exam",
+   "ar": "سيتم إعلامك بالنتيجة فور الانتهاء من تصحيح الاختبار",
+   "en": "You will be notified as soon as your exam is graded",
+   "max": 160
+  },
+  "exam.back_to_course": {
+   "screen": "exam",
+   "ar": "العودة إلى الدورة",
+   "en": "Back to the course",
+   "max": 160
+  },
+  "device.waiting_title": {
+   "screen": "device",
+   "ar": "بانتظار موافقة هاتفك القديم",
+   "en": "Waiting for your old phone",
+   "max": 160
+  },
+  "device.waiting_body": {
+   "screen": "device",
+   "ar": "افتح تطبيق شعلة في هاتفك القديم واضغط «الموافقة على النقل». سيُفتح حسابك هنا تلقائيًا.",
+   "en": "Open SHUELA on your old phone and tap “Approve”. Your account will open here by itself.",
+   "max": 220
+  },
+  "device.rejected": {
+   "screen": "device",
+   "ar": "رُفض طلب النقل من هاتفك القديم",
+   "en": "The transfer was rejected on your old phone",
+   "max": 160
+  },
+  "device.resend": {
+   "screen": "device",
+   "ar": "إعادة إرسال الطلب",
+   "en": "Send again",
+   "max": 160
+  },
+  "device.old_lost": {
+   "screen": "device",
+   "ar": "الهاتف القديم ليس معي",
+   "en": "I no longer have the old phone",
+   "max": 160
+  },
+  "device.old_lost_body": {
+   "screen": "device",
+   "ar": "سيصل طلبك إلى الإدارة للتحقق منه. اكتب ما حدث للهاتف القديم.",
+   "en": "Your request goes to the administration. Tell us what happened to the old phone.",
+   "max": 220
+  },
+  "device.transfer_title": {
+   "screen": "device",
+   "ar": "طلب نقل الحساب",
+   "en": "Account transfer request",
+   "max": 160
+  },
+  "device.transfer_ask": {
+   "screen": "device",
+   "ar": "هل طلبت نقل حسابك إلى الهاتف الجديد؟",
+   "en": "Did you ask to move your account to the new phone?",
+   "max": 160
+  },
+  "device.current": {
+   "screen": "device",
+   "ar": "الهاتف الحالي",
+   "en": "Current phone",
+   "max": 160
+  },
+  "device.new": {
+   "screen": "device",
+   "ar": "الهاتف الجديد",
+   "en": "New phone",
+   "max": 160
+  },
+  "device.transfer_note": {
+   "screen": "device",
+   "ar": "عند الموافقة، سيُسجّل خروجك من هذا الهاتف ويُفعّل حسابك على الهاتف الجديد فقط.",
+   "en": "If you approve, you are signed out here and your account works on the new phone only.",
+   "max": 220
+  },
+  "device.approve": {
+   "screen": "device",
+   "ar": "الموافقة على النقل",
+   "en": "Approve transfer",
+   "max": 160
+  },
+  "device.reject": {
+   "screen": "device",
+   "ar": "رفض الطلب",
+   "en": "Reject",
+   "max": 160
+  },
+  "device.rejected_done": {
+   "screen": "device",
+   "ar": "تم رفض الطلب، وبقي حسابك على هذا الهاتف",
+   "en": "Rejected. Your account stays on this phone",
+   "max": 160
+  },
+  "device.moved_here": {
+   "screen": "device",
+   "ar": "تم نقل حسابك إلى هاتف آخر",
+   "en": "Your account was moved to another phone",
+   "max": 160
+  },
+  "player.prev_lessons": {
+   "screen": "player",
+   "ar": "الدروس السابقة",
+   "en": "Previous lessons",
+   "max": 160
+  },
+  "learn.exam_ready": {
+   "screen": "learn",
+   "ar": "أكملت الدروس المطلوبة، ويمكنك بدء الاختبار الآن",
+   "en": "You finished the required lessons; you can start now",
+   "max": 160
+  },
+  "learn.exam_running": {
+   "screen": "learn",
+   "ar": "إجاباتك محفوظة، أكمل من حيث توقفت",
+   "en": "Your answers are saved; continue where you stopped",
+   "max": 160
   }
  },
  "elements": [
@@ -1677,18 +1779,6 @@
    "editor": "banners"
   },
   {
-   "id": "home.categories",
-   "screen": "home",
-   "type": "section",
-   "label": {
-    "ar": "التصنيفات",
-    "en": "Categories"
-   },
-   "minAppVersion": 1,
-   "canHide": true,
-   "editor": "categories"
-  },
-  {
    "id": "home.courses",
    "screen": "home",
    "type": "section",
@@ -1705,23 +1795,12 @@
    "screen": "home",
    "type": "section",
    "label": {
-    "ar": "بطاقة فاروق",
-    "en": "Farouq card"
+    "ar": "زر «تحدّث مع فاروق»",
+    "en": "Talk to Farouq button"
    },
    "minAppVersion": 1,
    "canHide": true,
    "editor": "farouq"
-  },
-  {
-   "id": "home.continue",
-   "screen": "home",
-   "type": "widget",
-   "label": {
-    "ar": "متابعة التعلم بالرأس",
-    "en": "Continue-learning pill"
-   },
-   "minAppVersion": 1,
-   "canHide": true
   },
   {
    "id": "home.notifications_btn",
@@ -1854,8 +1933,8 @@
    "canHide": true
   },
   {
-   "id": "player.farouq_fab",
-   "screen": "player",
+   "id": "home.farouq_float",
+   "screen": "home",
    "type": "widget",
    "label": {
     "ar": "زر فاروق العائم",
@@ -1885,9 +1964,7 @@
    "ar": "الافتتاحية",
    "en": "Splash",
    "editable": [
-    "texts",
-    "theme.splash timings",
-    "sound"
+    "theme colours"
    ],
    "exceptions": []
   },
@@ -1922,9 +1999,7 @@
     "texts",
     "sections order/visibility",
     "banners",
-    "categories",
     "cards",
-    "continue timing",
     "theme"
    ],
    "exceptions": []
@@ -2002,7 +2077,7 @@
     "→ question bank"
    ],
    "exceptions": [
-    "result timing can't be bypassed from the editor"
+    "the student never sees the result time; the administration sends it now or automatically"
    ]
   },
   {
@@ -2081,11 +2156,11 @@
   },
   "completion.thresholdPct": {
    "type": "int",
-   "default": 80,
-   "min": 50,
+   "default": 25,
+   "min": 10,
    "max": 100,
-   "ar": "نسبة إكمال الفيديو لفتح الاختبار",
-   "en": "Video completion % for exam"
+   "ar": "نسبة مشاهدة الفيديو ليُحسب مكتملًا (تفتح الاختبار)",
+   "en": "Video % that counts as watched (opens the exam)"
   },
   "exam.tfCount": {
    "type": "int",
@@ -2135,6 +2210,14 @@
    "ar": "حد رسائل فاروق اليومي لكل طالب",
    "en": "Farouq daily messages per student"
   },
+  "farouq.generalDaily": {
+   "type": "int",
+   "default": 20,
+   "min": 0,
+   "max": 500,
+   "ar": "حد الرسائل اليومي لمحادثة فاروق العامة (خارج الدورات)",
+   "en": "Daily messages in Farouq's general chat"
+  },
   "farouq.maxChars": {
    "type": "int",
    "default": 2000,
@@ -2177,12 +2260,7 @@
   "ambient.enabled": true,
   "ambient.intensity": 1.0,
   "ambient.speed": 1.0,
-  "motion.pageMs": 420,
-  "splash.firstMs": 2000,
-  "splash.welcomeMs": 1800,
-  "splash.laterMs": 2000,
-  "home.flameSwapFirstMs": 4000,
-  "home.flameSwapEveryMs": 7000
+  "motion.pageMs": 420
  },
  "fonts": [
   "Cairo"

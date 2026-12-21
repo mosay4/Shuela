@@ -1,6 +1,7 @@
 package com.shuela.student
 
 import android.os.Build
+import android.provider.Settings
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -19,6 +20,8 @@ class MainActivity : FlutterActivity() {
                 }
                 "isCaptured" -> result.success(false) // FLAG_SECURE already blanks captures on Android
                 "model" -> result.success("${Build.MANUFACTURER} ${Build.MODEL}".trim())
+                // Stays the same through updates and reinstalls, so the student's phone is always recognised.
+                "deviceId" -> result.success(Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID))
                 else -> result.notImplemented()
             }
         }

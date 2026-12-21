@@ -1,4 +1,4 @@
-// Course details (hero cover, outcomes, curriculum, instructor, features, reviews) and the checkout
+// Course details (cover, trainer, description, curriculum, reviews with an inline composer) and the checkout
 // flow: currency → coupon → method → transfer details → receipt upload → order under review.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -64,176 +64,194 @@ class _CourseScreenState extends State<CourseScreen> {
       });
     }
 
+    final about = s.pick(d['summary']);
     return Scaffold(
-      body: Stack(children: [
-        DotsRefresh(
-          onRefresh: _load,
-          child: CustomScrollView(slivers: [
-            SliverAppBar(
-              expandedHeight: MediaQuery.sizeOf(context).width * 9 / 16 + MediaQuery.paddingOf(context).top,
-              pinned: true,
-              stretch: true,
-              backgroundColor: context.isDark ? Colors.black : kMilk,
-              leading: Padding(padding: const EdgeInsets.all(6), child: CircleAvatar(backgroundColor: Colors.black38, child: IconButton(onPressed: () => Navigator.maybePop(context), icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20)))),
-              flexibleSpace: FlexibleSpaceBar(stretchModes: const [StretchMode.zoomBackground], background: Hero(tag: 'cover-${widget.courseId}', child: CourseCover(course: d))),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 140),
-              sliver: SliverList(delegate: SliverChildListDelegate([
-                Reveal(child: Text(s.pick(d['title']), style: context.tt.headlineSmall?.copyWith(fontSize: 26))),
-                const SizedBox(height: 10),
-                Reveal(delayMs: 40, child: Wrap(spacing: 10, runSpacing: 8, children: [
-                  Tag(s.t('level.${d['level'] ?? 'beginner'}'), color: context.cs.onSurface.withValues(alpha: 0.7)),
-                  Tag('${d['lessons']} ${s.t('home.lessons')}', color: context.cs.onSurface.withValues(alpha: 0.7), icon: Icons.play_lesson_outlined),
-                  Tag('${hoursLabel((d['totalSec'] as int?) ?? 0)} ${s.t('home.hours')}', color: context.cs.onSurface.withValues(alpha: 0.7), icon: Icons.schedule_rounded),
-                  Tag('${d['beneficiaries']} ${s.t('home.beneficiaries')}', color: context.cs.onSurface.withValues(alpha: 0.7), icon: Icons.groups_2_outlined),
-                  if (rating['avg'] != null) Tag('${(rating['avg'] as num).toStringAsFixed(1)} (${rating['count']})', color: const Color(0xFFB7791F), icon: Icons.star_rounded),
+      appBar: ShuelaTopBar(title: s.t('course.details_title')),
+      body: DotsRefresh(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(20, 6, 20, 30),
+          children: [
+            Hero(tag: 'cover-${widget.courseId}', child: ClipRRect(borderRadius: BorderRadius.circular(22), child: AspectRatio(aspectRatio: 16 / 9, child: CourseCover(course: d)))),
+            const SizedBox(height: 16),
+            Text(s.pick(d['title']), style: context.tt.headlineSmall?.copyWith(fontSize: 24)),
+            if (instructor != null) ...[
+              const SizedBox(height: 12),
+              Row(children: [
+                Avatar(url: instructor['photo'] != null ? app.media(instructor['photo'] as String) : null, name: s.pick(instructor['name']), size: 48, square: true),
+                const SizedBox(width: 12),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(s.pick(instructor['name']), style: context.tt.titleMedium),
+                  Text(s.pick(instructor['bio']).isNotEmpty ? s.pick(instructor['bio']) : s.t('course.instructor'), style: TextStyle(color: context.pal.muted, fontSize: 13.5)),
                 ])),
-                if (s.pick(d['summary']).isNotEmpty) ...[
-                  SectionTitle(s.t('course.about'), padding: const EdgeInsets.only(top: 22, bottom: 8)),
-                  Reveal(delayMs: 80, child: Text(s.pick(d['summary']), style: context.tt.bodyLarge)),
-                ],
-                if (outcomes.isNotEmpty && app.visible('course.outcomes')) ...[
-                  SectionTitle(s.t('course.outcomes'), padding: const EdgeInsets.only(top: 22, bottom: 8)),
-                  GlassCard(child: Column(children: [
-                    for (final o in outcomes) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.check_circle_rounded, color: context.pal.success, size: 20), const SizedBox(width: 10), Expanded(child: Text(s.pick(o), style: context.tt.bodyLarge))])),
-                  ])),
-                ],
-                if (sections.isNotEmpty) ...[
-                  SectionTitle(s.t('course.curriculum'), padding: const EdgeInsets.only(top: 22, bottom: 8)),
-                  for (var i = 0; i < sections.length; i++) Reveal(delayMs: 30 * i, child: _SectionTile(index: i, section: sections[i], open: i == 0)),
-                ],
-                if (instructor != null) ...[
-                  SectionTitle(s.t('course.instructor'), padding: const EdgeInsets.only(top: 22, bottom: 8)),
-                  GlassCard(child: Row(children: [
-                    Avatar(url: instructor['photo'] != null ? app.media(instructor['photo'] as String) : null, name: s.pick(instructor['name']), size: 56),
-                    const SizedBox(width: 14),
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(s.pick(instructor['name']), style: context.tt.titleMedium),
-                      if (s.pick(instructor['bio']).isNotEmpty) Text(s.pick(instructor['bio']), style: TextStyle(color: context.pal.muted)),
-                    ])),
-                  ])),
-                ],
-                if (features.isNotEmpty && app.visible('course.features')) ...[
-                  SectionTitle(s.t('course.features'), padding: const EdgeInsets.only(top: 22, bottom: 8)),
-                  Wrap(spacing: 10, runSpacing: 10, children: [for (final f in features) Tag(s.pick(f), icon: Icons.bolt_rounded)]),
-                ],
-                if (app.visible('course.reviews')) ...[
-                  SectionTitle(s.t('course.reviews'), padding: const EdgeInsets.only(top: 22, bottom: 8), trailing: personal['canReview'] == true ? TextButton.icon(onPressed: () => _review(personal['myReview'] as Map?), icon: const Icon(Icons.rate_review_outlined, size: 18), label: Text(s.t('course.write_review'))) : null),
-                  if (reviews.isEmpty) Text(s.t('course.no_reviews'), style: TextStyle(color: context.pal.muted)),
-                  for (final r in reviews) _ReviewTile(r: r),
-                ],
+              ]),
+            ],
+            if (about.isNotEmpty) ...[const SizedBox(height: 12), Text(about, style: context.tt.bodyLarge?.copyWith(height: 1.75))],
+            const SizedBox(height: 14),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              Tag(s.t('level.${d['level'] ?? 'beginner'}'), color: context.cs.onSurface.withValues(alpha: 0.7)),
+              Tag(lessonsText((d['lessons'] as int?) ?? 0, ar: s.ar), color: context.cs.onSurface.withValues(alpha: 0.7), icon: Icons.play_lesson_outlined),
+              Tag('${d['beneficiaries']} ${s.t('home.beneficiaries')}', color: context.cs.onSurface.withValues(alpha: 0.7), icon: Icons.groups_2_outlined),
+            ]),
+            if (outcomes.isNotEmpty && app.visible('course.outcomes')) ...[
+              SectionTitle(s.t('course.outcomes'), padding: const EdgeInsets.only(top: 22, bottom: 8)),
+              GlassCard(child: Column(children: [
+                for (final o in outcomes) Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Icon(Icons.check_circle_rounded, color: context.pal.success, size: 20), const SizedBox(width: 10), Expanded(child: Text(s.pick(o), style: context.tt.bodyLarge))])),
               ])),
-            ),
-          ]),
+            ],
+            if (sections.isNotEmpty) ...[const SizedBox(height: 18), _Curriculum(sections: sections)],
+            if (features.isNotEmpty && app.visible('course.features')) ...[
+              SectionTitle(s.t('course.features'), padding: const EdgeInsets.only(top: 22, bottom: 8)),
+              Wrap(spacing: 10, runSpacing: 10, children: [for (final f in features) Tag(s.pick(f), icon: Icons.verified_outlined)]),
+            ],
+            if (app.visible('course.reviews') && _d != null) ...[
+              SectionTitle(s.t('course.reviews'), padding: const EdgeInsets.only(top: 22, bottom: 8), trailing: rating['avg'] == null ? null : Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.star_rounded, color: context.cs.primary, size: 20),
+                const SizedBox(width: 4),
+                Text('${(rating['avg'] as num).toStringAsFixed(1)} (${rating['count']})', style: const TextStyle(fontWeight: FontWeight.w800)),
+              ])),
+              if (reviews.isEmpty) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(s.t('course.no_reviews'), style: TextStyle(color: context.pal.muted))),
+              for (final r in reviews) _ReviewTile(r: r),
+              _ReviewComposer(key: ValueKey((personal['myReview'] as Map?)?['stars']), courseId: widget.courseId, mine: personal['myReview'] as Map?, allowed: personal['canReview'] == true, onSent: _load),
+            ],
+          ],
         ),
-        Positioned(
-          left: 0, right: 0, bottom: 0,
-          child: GlassCard(
-            blur: true,
-            radius: 0,
-            padding: EdgeInsets.fromLTRB(20, 14, 20, 14 + MediaQuery.paddingOf(context).bottom),
-            child: Row(children: [
-              if (price != null && state != 'active') Expanded(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(money((state == 'expired' ? (price.value['renew'] ?? price.value['price']) : price.value['price']) as int, price.key, ar: s.ar), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: context.cs.primary)),
-                if (price.value['compare'] != null && state != 'expired') Text(money(price.value['compare'] as int, price.key, ar: s.ar), style: TextStyle(color: context.pal.muted, decoration: TextDecoration.lineThrough)),
-              ])),
-              SizedBox(width: price != null && state != 'active' ? 190 : MediaQuery.sizeOf(context).width - 40, child: cta()),
+      ),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(color: context.isDark ? const Color(0xFF121215) : Colors.white, border: Border(top: BorderSide(color: context.pal.border))),
+        padding: EdgeInsets.fromLTRB(20, 12, 20, 12 + MediaQuery.paddingOf(context).bottom),
+        child: Row(children: [
+          if (price != null && state != 'active') ...[
+            Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(money((state == 'expired' ? (price.value['renew'] ?? price.value['price']) : price.value['price']) as int, price.key, ar: s.ar), style: TextStyle(fontSize: 24, height: 1.3, fontWeight: FontWeight.w800, color: priceGreen(context))),
+              if (price.value['compare'] != null && state != 'expired') Text(money(price.value['compare'] as int, price.key, ar: s.ar), style: TextStyle(color: context.pal.muted, decoration: TextDecoration.lineThrough)),
+            ]),
+            const SizedBox(width: 18),
+          ],
+          Expanded(child: cta()),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Stars and a short comment written in place, like a small chat box under the reviews.
+class _ReviewComposer extends StatefulWidget {
+  const _ReviewComposer({super.key, required this.courseId, required this.mine, required this.allowed, required this.onSent});
+  final String courseId;
+  final Map? mine;
+  final bool allowed;
+  final VoidCallback onSent;
+  @override
+  State<_ReviewComposer> createState() => _ReviewComposerState();
+}
+
+class _ReviewComposerState extends State<_ReviewComposer> {
+  late int _stars = (widget.mine?['stars'] as int?) ?? 0;
+  late final _body = TextEditingController(text: widget.mine?['body'] as String?);
+  bool _busy = false;
+
+  @override
+  void dispose() { _body.dispose(); super.dispose(); }
+
+  Future<void> _send() async {
+    final s = context.s;
+    if (!widget.allowed) { showToast(context, s.t('course.review_after_sub')); return; }
+    if (_stars == 0) { showToast(context, s.t('course.pick_stars')); return; }
+    FocusScope.of(context).unfocus();
+    setState(() => _busy = true);
+    try {
+      await AppState.I.api.post('/api/v1/courses/${widget.courseId}/reviews', {'stars': _stars, 'body': _body.text.trim()});
+      if (!mounted) return;
+      showToast(context, s.t('course.review_sent'), success: true);
+      widget.onSent();
+    } catch (e) { if (mounted) showError(context, e); } finally { if (mounted) setState(() => _busy = false); }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    return GlassCard(
+      color: context.isDark ? null : Colors.white,
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 8, 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        TextField(
+          controller: _body,
+          readOnly: !widget.allowed,
+          onTap: widget.allowed ? null : () => showToast(context, s.t('course.review_after_sub')),
+          minLines: 1, maxLines: 4, maxLength: 1500,
+          decoration: InputDecoration(hintText: s.t('course.write_here'), counterText: '', filled: false, isDense: true, border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, contentPadding: const EdgeInsets.symmetric(vertical: 10)),
+        ),
+        Row(children: [
+          for (var i = 1; i <= 5; i++)
+            IconButton(
+              tooltip: '$i/5',
+              padding: EdgeInsets.zero, constraints: const BoxConstraints(minWidth: 38, minHeight: 42),
+              onPressed: () { if (!widget.allowed) { showToast(context, s.t('course.review_after_sub')); return; } HapticFeedback.selectionClick(); setState(() => _stars = i); },
+              icon: Icon(i <= _stars ? Icons.star_rounded : Icons.star_outline_rounded, size: 27, color: context.cs.primary),
+            ),
+          const Spacer(),
+          _busy
+              ? const Padding(padding: EdgeInsets.all(12), child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
+              : IconButton(tooltip: s.t('common.send'), onPressed: _send, icon: Icon(Icons.send_rounded, color: context.cs.primary)),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// «محاور الدورة · ٤ دروس» — closed by default, opens in place.
+class _Curriculum extends StatefulWidget {
+  const _Curriculum({required this.sections});
+  final List<Map> sections;
+  @override
+  State<_Curriculum> createState() => _CurriculumState();
+}
+
+class _CurriculumState extends State<_Curriculum> {
+  bool _open = false;
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    final count = widget.sections.fold<int>(0, (a, x) => a + (((x['lessons'] as List?) ?? const []).length));
+    return GlassCard(
+      color: context.isDark ? null : Colors.white,
+      padding: EdgeInsets.zero,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Pressable(
+          onTap: () => setState(() => _open = !_open),
+          glow: false,
+          child: Padding(padding: const EdgeInsets.all(16), child: Row(children: [
+            Expanded(child: Text(s.t('course.curriculum'), style: context.tt.titleMedium)),
+            Text(lessonsText(count, ar: s.ar), style: TextStyle(color: context.pal.muted, fontWeight: FontWeight.w600)),
+            const SizedBox(width: 8),
+            AnimatedRotation(turns: _open ? 0.5 : 0, duration: const Duration(milliseconds: 250), child: const Icon(Icons.expand_more_rounded)),
+          ])),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: !_open ? const SizedBox(width: double.infinity) : Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final sec in widget.sections) ...[
+                Padding(padding: const EdgeInsets.only(top: 6, bottom: 8), child: Text(s.pick(sec['title']), style: TextStyle(fontWeight: FontWeight.w800, color: context.cs.primary))),
+                for (final l in ((sec['lessons'] as List?) ?? const []).cast<Map>())
+                  Padding(padding: const EdgeInsets.only(bottom: 10), child: Row(children: [
+                    Icon(Icons.play_circle_outline_rounded, size: 19, color: context.pal.muted),
+                    const SizedBox(width: 10),
+                    Expanded(child: Text(s.pick(l['title']), style: context.tt.bodyMedium)),
+                    const SizedBox(width: 8),
+                    Text(clock((l['durationSec'] as int?) ?? 0), style: TextStyle(color: context.pal.muted, fontSize: 13, fontFeatures: const [FontFeature.tabularFigures()])),
+                  ])),
+              ],
             ]),
           ),
         ),
       ]),
-    );
-  }
-
-  Future<void> _review(Map? mine) async {
-    final s = context.s;
-    int stars = (mine?['stars'] as int?) ?? 5;
-    final body = TextEditingController(text: mine?['body'] as String?);
-    final ok = await showGlassSheet<bool>(context, builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
-      var busy = false;
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(22, 16, 22, 22),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(s.t('course.write_review'), style: ctx.tt.titleLarge, textAlign: TextAlign.center),
-          const SizedBox(height: 14),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            for (var i = 1; i <= 5; i++) IconButton(onPressed: () => set(() => stars = i), icon: AnimatedScale(scale: i <= stars ? 1.15 : 1, duration: const Duration(milliseconds: 200), child: Icon(i <= stars ? Icons.star_rounded : Icons.star_outline_rounded, size: 36, color: const Color(0xFFE0A100)))),
-          ]),
-          const SizedBox(height: 10),
-          ShuelaField(controller: body, hint: s.t('course.review_hint'), maxLines: 4, maxLength: 1500),
-          const SizedBox(height: 16),
-          PrimaryButton(label: s.t('common.send'), loading: busy, onPressed: () async {
-            set(() => busy = true);
-            try {
-              await AppState.I.api.post('/api/v1/courses/${widget.courseId}/reviews', {'stars': stars, 'body': body.text.trim()});
-              if (ctx.mounted) Navigator.pop(ctx, true);
-            } catch (e) { set(() => busy = false); if (ctx.mounted) showError(ctx, e); }
-          }),
-        ]),
-      );
-    }));
-    if (ok == true && mounted) { showToast(context, s.t('course.review_sent'), success: true); _load(); }
-  }
-}
-
-class _SectionTile extends StatefulWidget {
-  const _SectionTile({required this.index, required this.section, this.open = false});
-  final int index;
-  final Map section;
-  final bool open;
-  @override
-  State<_SectionTile> createState() => _SectionTileState();
-}
-
-class _SectionTileState extends State<_SectionTile> {
-  late bool _open = widget.open;
-  @override
-  Widget build(BuildContext context) {
-    final s = context.s;
-    final lessons = ((widget.section['lessons'] as List?) ?? const []).cast<Map>();
-    final total = lessons.fold<int>(0, (a, l) => a + ((l['durationSec'] as int?) ?? 0));
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: GlassCard(
-        padding: EdgeInsets.zero,
-        child: Column(children: [
-          Pressable(
-            onTap: () => setState(() => _open = !_open),
-            glow: false,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(children: [
-                Container(width: 34, height: 34, alignment: Alignment.center, decoration: BoxDecoration(color: context.cs.primary.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(10)), child: Text('${widget.index + 1}', style: TextStyle(color: context.cs.primary, fontWeight: FontWeight.w800))),
-                const SizedBox(width: 12),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(s.pick(widget.section['title']), style: context.tt.titleMedium),
-                  Text('${lessons.length} ${s.t('course.lesson_count')} • ${(total / 60).round()} ${s.t('course.minutes')}', style: TextStyle(color: context.pal.muted, fontSize: 13)),
-                ])),
-                AnimatedRotation(turns: _open ? 0.5 : 0, duration: const Duration(milliseconds: 250), child: const Icon(Icons.expand_more_rounded)),
-              ]),
-            ),
-          ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 320),
-            curve: Curves.easeOutCubic,
-            child: _open
-                ? Column(children: [
-                    for (final l in lessons)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                        child: Row(children: [
-                          Icon(Icons.lock_outline_rounded, size: 18, color: context.pal.muted),
-                          const SizedBox(width: 12),
-                          Expanded(child: Text(s.pick(l['title']), style: context.tt.bodyMedium)),
-                          Text(clock((l['durationSec'] as int?) ?? 0), style: TextStyle(color: context.pal.muted, fontSize: 13, fontFeatures: const [FontFeature.tabularFigures()])),
-                        ]),
-                      ),
-                  ])
-                : const SizedBox(width: double.infinity),
-          ),
-        ]),
-      ),
     );
   }
 }
@@ -251,7 +269,7 @@ class _ReviewTile extends StatelessWidget {
           Avatar(name: (r['name'] as String?) ?? '', size: 36),
           const SizedBox(width: 10),
           Expanded(child: Text(((r['name'] as String?) ?? '').split(' ').take(2).join(' '), style: context.tt.titleSmall)),
-          for (var i = 1; i <= 5; i++) Icon(i <= ((r['stars'] as int?) ?? 0) ? Icons.star_rounded : Icons.star_outline_rounded, size: 16, color: const Color(0xFFE0A100)),
+          for (var i = 1; i <= 5; i++) Icon(i <= ((r['stars'] as int?) ?? 0) ? Icons.star_rounded : Icons.star_outline_rounded, size: 17, color: context.cs.primary),
         ]),
         if ((r['body'] as String?)?.isNotEmpty == true) ...[const SizedBox(height: 8), Text(r['body'] as String, style: context.tt.bodyMedium)],
         if ((r['reply'] as String?)?.isNotEmpty == true) ...[
