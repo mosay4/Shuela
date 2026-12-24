@@ -42,6 +42,13 @@ jobs:
           else
             echo "::warning::No signing secrets — debug-signed build"
           fi
+      # Firebase addresses (google-services.json) stay out of the public repository.
+      - name: Firebase
+        env:
+          GS: ${{ secrets.GOOGLE_SERVICES_BASE64 }}
+          APP: ${{ matrix.app }}
+        run: |
+          if [ -n "$GS" ]; then python3 tools/firebase_values.py; else echo "::warning::No Firebase secret — this build cannot receive push"; fi
       - name: Build APK
         working-directory: apps/${{ matrix.app }}
         run: |

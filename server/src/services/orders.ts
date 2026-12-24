@@ -94,7 +94,8 @@ export async function createOrder(c: Ctx, body: any) {
   let method: any = null;
   if (methodId) {
     method = await c.deps.db.get<any>('SELECT * FROM payment_methods WHERE id = ? AND active = 1 AND deleted_at IS NULL', [methodId]);
-    if (!method || !parse<string[]>(method.currencies, []).includes(q.currency)) throw bad('method_unavailable', 'وسيلة الدفع غير متاحة لهذه العملة');
+    // The same accounts serve every currency; the currency only changes the price.
+    if (!method || !method.account) throw bad('method_unavailable', 'طريقة الدفع غير متاحة الآن');
   }
   const course = await c.deps.db.get<any>('SELECT title_ar, title_en FROM courses WHERE id = ?', [q.courseId]);
   const now = c.deps.clock.now();
@@ -193,7 +194,7 @@ export async function applyApprovedOrder(deps: Deps, id: string, actor: string |
 }
 
 export async function rejectOrder(c: Ctx, id: string, body: any) {
-  const reason = v.str(body.reason, 'reason', { min: 3, max: 500 });
+  const reason = v.optStr(body.reason, 'reason', 500) ?? 'لم نتمكن من تأكيد عملية الدفع';
   const now = c.deps.clock.now();
   const r = await c.deps.db.run("UPDATE orders SET status = 'rejected', decided_by = ?, decided_at = ?, decision_reason = ?, updated_at = ? WHERE id = ? AND status IN ('pending_review','reupload_requested')",
     [c.admin!.id, now, reason, now, id]);
@@ -203,12 +204,12 @@ export async function rejectOrder(c: Ctx, id: string, body: any) {
     { sql: "UPDATE coupon_redemptions SET status = 'released' WHERE order_id = ?", params: [id] },
     auditStmt(c, 'order.reject', 'order', id, { reason }),
   ]);
-  await notifyUser(c.deps, o.user_id, 'order', `تم رفض الطلب #${o.number}`, reason, 'support', `rej:${id}`);
+  await notifyUser(c.deps, o.user_id, 'order', 'تم رفض عملية الدفع', `«${parse<any>(o.snapshot, {}).courseTitle?.ar ?? ''}»: ${reason}. يمكنك الاشتراك من جديد`, `course_details:${o.course_id}`, `rej:${id}`);
   return { order: await orderView(c.deps, id) };
 }
 
 export async function requestReupload(c: Ctx, id: string, body: any) {
-  const note = v.str(body.note, 'note', { min: 3, max: 500 });
+  const note = v.optStr(body.note, 'note', 500) ?? 'صورة السند غير واضحة';
   const now = c.deps.clock.now();
   const r = await c.deps.db.run("UPDATE orders SET status = 'reupload_requested', decision_reason = ?, decided_by = ?, updated_at = ? WHERE id = ? AND status = 'pending_review'",
     [note, c.admin!.id, now, id]);
@@ -223,7 +224,7 @@ export async function requestReupload(c: Ctx, id: string, body: any) {
 export async function grant(c: Ctx, body: any) {
   const userId = v.str(body.userId, 'userId');
   const courseId = v.str(body.courseId, 'courseId');
-  const reasonKind = v.oneOf(body.reasonKind, 'reasonKind', ['gift', 'contest', 'compensation', 'scholarship', 'cash'] as const);
+  const reasonKind = v.oneOf(body.reasonKind, 'reasonKind', ['gift', 'contest', 'compensation', 'scholarship', 'cash'] as const, 'gift');
   const r = await rules(c.deps);
   const days = v.int(body.days ?? r['subscription.defaultDays'], 'days', { min: 1, max: 3650 });
   const note = v.optStr(body.note, 'note', 500);
@@ -260,7 +261,7 @@ export async function extendSubscription(c: Ctx, userId: string, courseId: strin
 
 export async function suspendSubscription(c: Ctx, userId: string, courseId: string, body: any) {
   const suspend = v.bool(body.suspend, true);
-  const reason = suspend ? v.str(body.reason, 'reason', { min: 3, max: 300 }) : null;
+  const reason = suspend ? v.optStr(body.reason, 'reason', 300) : null;
   const r = await c.deps.db.run('UPDATE subscriptions SET suspended_at = ?, suspend_reason = ?, updated_at = ? WHERE user_id = ? AND course_id = ?',
     [suspend ? c.deps.clock.now() : null, reason, c.deps.clock.now(), userId, courseId]);
   if (!r.changes) throw notFound('subscription_not_found');

@@ -40,7 +40,7 @@ export function loadCatalog(path: string): Catalog {
 }
 
 const HEX = /^#([0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
-const HOME_SECTIONS = ['home.banners', 'home.courses', 'home.farouq'];
+const HOME_SECTIONS = ['home.banners', 'home.courses'];
 
 /** Rejects anything outside the catalog bounds, broken destinations, or removal of required exits. */
 export function validateDoc(cat: Catalog, doc: ConfigDoc): string[] {
@@ -68,8 +68,6 @@ export function validateDoc(cat: Catalog, doc: ConfigDoc): string[] {
     const vals = def.type === 'intList' ? (Array.isArray(v) ? v : [NaN]) : [v as number];
     for (const n of vals) if (!Number.isInteger(n) || n < def.min || n > def.max) errs.push(`rule ${k} must be between ${def.min} and ${def.max}`);
   }
-  const rules = effectiveRules(cat, doc);
-  if (rules['exam.tfCount'] + rules['exam.mcqCount'] < 1) errs.push('exam needs at least one question');
   const elIds = new Map(cat.elements.map((e) => [e.id, e]));
   for (const [id, o] of Object.entries(doc.elements ?? {})) {
     const def = elIds.get(id);
@@ -169,6 +167,19 @@ async function insertVersion(c: Ctx, data: string, publishAt: number | null, not
     auditStmt(c, `config.${action}`, 'config', String(version), { scheduled, publishAt, note }),
   ]);
   return { version, scheduled };
+}
+
+/** Changes a few rules at once from the short settings lists (no draft, no review screen). */
+export async function patchRules(c: Ctx, patch: Record<string, number>) {
+  const cat = loadCatalog(c.deps.cfg.catalogPath);
+  const pub = await publishedConfig(c.deps);
+  const doc = { ...pub.doc, rules: { ...pub.doc.rules, ...patch } };
+  const errors = validateDoc(cat, doc);
+  if (errors.length) throw bad('config_invalid', 'قيمة غير مسموحة', errors);
+  await insertVersion(c, JSON.stringify(doc), null, 'settings', 'settings');
+  const d = await c.deps.db.get<any>('SELECT data FROM config_draft WHERE id = 1');
+  if (d) { const x = parse<ConfigDoc>(d.data, {}); await c.deps.db.run('UPDATE config_draft SET data = ?, revision = revision + 1 WHERE id = 1', [JSON.stringify({ ...x, rules: { ...x.rules, ...patch } })]); }
+  return { ok: true };
 }
 
 export async function cancelScheduled(c: Ctx, version: number) {

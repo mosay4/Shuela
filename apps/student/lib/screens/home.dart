@@ -1,12 +1,12 @@
 // Home (owner board, 21-12): greeting and notifications, then the training courses straight away as a
-// two-column grid of square-ish cards, then the «Talk to Farouq» button. No logo and no packages.
+// two-column grid of square-ish cards. No logo and no packages; Farouq lives in the bottom bar.
 // Section order and visibility follow the published control-centre configuration.
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shuela_ui/shuela_ui.dart';
 import '../core/app_state.dart';
+import 'checkout.dart';
 import 'course.dart';
-import 'farouq.dart';
 import 'learn.dart';
 import 'notifications.dart';
 import 'pages.dart';
@@ -50,7 +50,7 @@ class HomeScreenState extends State<HomeScreen> {
     final s = context.s;
     final courses = app.courses;
     final banners = ((app.catalog['banners'] as List?) ?? const []).cast<Map>();
-    final order = ((app.config['homeOrder'] as List?)?.cast<String>()) ?? const ['home.banners', 'home.courses', 'home.farouq'];
+    final order = ((app.config['homeOrder'] as List?)?.cast<String>()) ?? const ['home.banners', 'home.courses'];
 
     final sections = <Widget>[];
     for (final id in order) {
@@ -65,8 +65,6 @@ class HomeScreenState extends State<HomeScreen> {
           } else {
             sections.add(_grid(courses));
           }
-        case 'home.farouq':
-          sections.add(const Reveal(delayMs: 120, child: _FarouqButton()));
       }
     }
 
@@ -79,6 +77,10 @@ class HomeScreenState extends State<HomeScreen> {
         slivers: [
           SliverToBoxAdapter(child: SafeArea(bottom: false, child: app.visible('home.header') ? const _Header() : const SizedBox(height: 8))),
           if (app.catalogFromCache) SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 6), child: Row(children: [Icon(Icons.cloud_off_rounded, size: 16, color: context.pal.muted), const SizedBox(width: 6), Text(s.t('common.offline_cached'), style: TextStyle(color: context.pal.muted, fontSize: 13))]))),
+          if (app.signedIn) SliverList(delegate: SliverChildListDelegate([
+            for (final o in ((app.home?['rejected'] as List?) ?? const []).cast<Map>())
+              Padding(key: ValueKey(o['id']), padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: RejectedNote(order: o, onTap: () => openTarget(context, 'course_details:${o['courseId']}'))),
+          ])),
           SliverList(delegate: SliverChildListDelegate(sections)),
           const SliverToBoxAdapter(child: SizedBox(height: 130)),
         ],
@@ -364,12 +366,36 @@ class CourseCover extends StatelessWidget {
   }
 }
 
-/// Always there under the courses, also after the floating Farouq was dragged away.
-class _FarouqButton extends StatelessWidget {
-  const _FarouqButton();
+/// «تم رفض عملية الدفع»: shown until the student subscribes again or closes it.
+class RejectedNote extends StatefulWidget {
+  const RejectedNote({super.key, required this.order, this.onTap});
+  final Map order;
+  final VoidCallback? onTap;
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-        child: SoftButton(label: context.t('farouq.cta'), height: 58, foreground: context.cs.primary, leading: Icon(Icons.forum_outlined, color: context.cs.primary), onPressed: () => openFarouqHome(context)),
-      );
+  State<RejectedNote> createState() => _RejectedNoteState();
+}
+
+class _RejectedNoteState extends State<RejectedNote> {
+  String get _key => 'rejected.closed.${widget.order['id']}';
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    if (AppState.I.prefs.getBool(_key) == true) return const SizedBox.shrink();
+    final course = context.app.course(widget.order['courseId'] as String);
+    final red = context.cs.primary;
+    return GlassCard(
+      onTap: widget.onTap,
+      color: red.withValues(alpha: context.isDark ? 0.2 : 0.07),
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 4, 12),
+      child: Row(children: [
+        Icon(Icons.cancel_rounded, color: red, size: 28),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(course == null || widget.onTap == null ? s.t('home.rejected') : '${s.t('home.rejected')} — ${s.pick(course['title'])}', style: context.tt.titleSmall?.copyWith(fontWeight: FontWeight.w800, height: 1.5)),
+          if ((widget.order['reason'] as String?)?.isNotEmpty == true) Text(widget.order['reason'] as String, style: TextStyle(color: context.pal.muted, fontSize: 13, height: 1.5)),
+        ])),
+        IconButton(tooltip: s.t('common.close'), onPressed: () async { await AppState.I.prefs.setBool(_key, true); if (mounted) setState(() {}); }, icon: Icon(Icons.close_rounded, size: 20, color: context.pal.muted)),
+      ]),
+    );
+  }
 }

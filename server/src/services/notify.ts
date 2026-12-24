@@ -1,19 +1,24 @@
 // In-app notifications (always delivered — independent of phone push, spec §08) + admin feed.
-// Push delivery (FCM) plugs in here once the owner provides a Firebase project.
+// Each one is also pushed to the phone (push.ts).
 import type { Deps, Ctx } from '../context.ts';
 import { newId } from '../lib/crypto.ts';
 import { bad, notFound } from '../lib/http.ts';
 import * as v from '../lib/validate.ts';
 import { auditStmt } from './audit.ts';
+import { queuePush } from './push.ts';
 
 export async function notifyUser(deps: Deps, userId: string, kind: string, title: string, body: string, link: string | null, dedupeKey?: string, imageFile?: string | null, broadcastId?: string) {
-  await deps.db.run(
+  const id = newId();
+  const r = await deps.db.run(
     'INSERT INTO notifications(id,user_id,kind,title,body,link,image_file,broadcast_id,dedupe_key,created_at) VALUES (?,?,?,?,?,?,?,?,?,?) ON CONFLICT(dedupe_key) DO NOTHING',
-    [newId(), userId, kind, title, body, link, imageFile ?? null, broadcastId ?? null, dedupeKey ?? null, deps.clock.now()]);
+    [id, userId, kind, title, body, link, imageFile ?? null, broadcastId ?? null, dedupeKey ?? null, deps.clock.now()]);
+  if (r.changes) await queuePush(deps, 'user', userId, { id, title, body, link, image: imageFile });
 }
 
 export async function notifyAdmins(deps: Deps, kind: string, title: string, body: string, link: string | null) {
-  await deps.db.run('INSERT INTO admin_notifications(id,kind,title,body,link,created_at) VALUES (?,?,?,?,?,?)', [newId(), kind, title, body, link, deps.clock.now()]);
+  const id = newId();
+  await deps.db.run('INSERT INTO admin_notifications(id,kind,title,body,link,created_at) VALUES (?,?,?,?,?,?)', [id, kind, title, body, link, deps.clock.now()]);
+  await queuePush(deps, 'admin', null, { id, title, body, link });
 }
 
 export async function listForUser(c: Ctx) {

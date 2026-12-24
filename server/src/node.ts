@@ -5,7 +5,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSy
 import { join, resolve, extname, dirname } from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, generateKeyPairSync } from 'node:crypto';
 import { NodeSqliteDb, migrate } from './db/db.ts';
 import { DiskStorage } from './lib/storage.ts';
 import { SettingsMail } from './services/mail.ts';
@@ -13,6 +13,7 @@ import { defaultAiFactory } from './services/ai.ts';
 import { systemClock, type Deps } from './context.ts';
 import { createApp } from './app.ts';
 import { createAdmin } from './services/auth.ts';
+import { FcmSender } from './services/push.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const env = process.env;
@@ -25,15 +26,23 @@ function secret(name: string) {
   return readFileSync(p, 'utf8').trim();
 }
 
+/** Signs certificate links; the public page holds only the matching public key. */
+function certKey() {
+  const p = join(DATA, 'certificate.key');
+  if (!existsSync(p)) writeFileSync(p, generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }), { mode: 0o600 });
+  return readFileSync(p, 'utf8');
+}
+
 const db = new NodeSqliteDb(join(DATA, 'shuela.db'));
 await migrate(db);
 const storageRoot = join(DATA, 'storage');
 const deps: Deps = {
-  db, clock: systemClock, storage: new DiskStorage(storageRoot), mail: new SettingsMail(db, () => Date.now()), ai: defaultAiFactory,
+  db, clock: systemClock, storage: new DiskStorage(storageRoot), mail: new SettingsMail(db, () => Date.now()), ai: defaultAiFactory, push: new FcmSender(join(DATA, 'firebase.json')),
   cfg: {
     env: (env.SHUELA_ENV as any) ?? 'prod',
     publicBaseUrl: env.SHUELA_PUBLIC_URL ?? 'https://localhost:19443',
     mediaSecret: secret('media.secret'),
+    certBaseUrl: env.SHUELA_CERT_URL ?? 'https://shuala.wuaze.com/c/', certKeyPem: certKey(),
     uploadMaxImage: 8 * 1048576, uploadMaxFile: 25 * 1048576, uploadMaxVideo: Number(env.SHUELA_MAX_VIDEO_MB ?? 800) * 1048576,
     catalogPath: resolve(HERE, '../../contracts/ui_catalog.json'),
   },

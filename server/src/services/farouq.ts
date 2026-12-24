@@ -62,30 +62,64 @@ export async function messages(c: Ctx, courseId: string) {
   return { items: rows.reverse().map((m) => ({ id: m.id, role: m.role, content: m.content, kind: m.kind, context: lessonContext(m.context), attachmentFile: m.attachment_file, pinned: !!m.pinned, createdAt: m.created_at })), lock: await lockReason(c.deps, c.user!.id, courseId) };
 }
 
-/** Lexical retrieval over approved course content (FTS5). Vectorize replaces this on Cloudflare. */
+const POPUP = { enabled: true, texts: ['هل تحتاج مساعدة؟ اسألني'], everySec: 30, showSec: 5 };
+/** What Farouq «says» from the bottom bar, how often, and for how long. */
+export function cleanPopup(x: any) {
+  const texts = (Array.isArray(x?.texts) ? x.texts : []).map((t: any) => String(t).trim().slice(0, 90)).filter(Boolean).slice(0, 6);
+  return { enabled: v.bool(x?.enabled, true), texts: texts.length ? texts : POPUP.texts, everySec: v.int(x?.everySec ?? POPUP.everySec, 'everySec', { min: 10, max: 3600 }), showSec: v.int(x?.showSec ?? POPUP.showSec, 'showSec', { min: 2, max: 30 }) };
+}
+export async function farouqPopup(deps: Deps) {
+  const r = await deps.db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'farouq_popup'");
+  return { ...POPUP, ...parse<any>(r?.value, {}) };
+}
+
+const plainAr = (s: string) => s.replace(/[\u064B-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').toLowerCase();
+const wordsOf = (s: string) => s.replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter((t) => t.length > 2);
+
+/** One question word → the spellings it may have in a transcript (with/without «ال», hamza, ending). */
+function spellings(t: string) {
+  const bare = t.replace(/^(وال|بال|فال|كال|لل|ال)/, '');
+  const out = new Set([t]);
+  for (const x of [t, bare]) if (x.length > 2) { out.add(x); out.add(plainAr(x)); out.add('ال' + x); if (/[ةه]$/.test(x)) { out.add(x.slice(0, -1) + 'ة'); out.add(x.slice(0, -1)); } }
+  return [...out];
+}
+
+type Hit = { lessonId: string; second: number; text: string; title?: string };
+/** Lexical retrieval over everything known about the course: lesson texts, speech and on-screen text. */
 async function retrieve(deps: Deps, courseId: string, query: string, lessonId: string | null, second: number | null) {
-  const terms = query.replace(/["'*^():]/g, ' ').split(/\s+/).filter((t) => t.length > 2).slice(0, 12);
-  const out: { lessonId: string; second: number; text: string }[] = [];
+  const terms = wordsOf(query).slice(0, 12);
+  const out: Hit[] = [];
   if (lessonId && second !== null) {
-    out.push(...(await deps.db.all<any>(
-      'SELECT lesson_id AS lessonId, second, text FROM knowledge_fts WHERE course_id = ? AND lesson_id = ? AND CAST(second AS INTEGER) BETWEEN ? AND ? ORDER BY CAST(second AS INTEGER) LIMIT 6',
+    out.push(...(await deps.db.all<Hit>(
+      'SELECT lesson_id AS lessonId, second, text FROM knowledge_fts WHERE course_id = ? AND lesson_id = ? AND CAST(second AS INTEGER) BETWEEN ? AND ? ORDER BY CAST(second AS INTEGER) LIMIT 8',
       [courseId, lessonId, Math.max(0, second - 60), second + 30])));
   }
   if (terms.length) {
     try {
-      out.push(...(await deps.db.all<any>(
-        'SELECT lesson_id AS lessonId, second, text FROM knowledge_fts WHERE knowledge_fts MATCH ? AND course_id = ? ORDER BY rank LIMIT 6',
-        [terms.map((t) => `"${t}"`).join(' OR '), courseId])));
+      out.push(...(await deps.db.all<Hit>(
+        'SELECT k.lesson_id AS lessonId, k.second, k.text, l.title_ar AS title FROM knowledge_fts k JOIN lessons l ON l.id = k.lesson_id AND l.deleted_at IS NULL WHERE knowledge_fts MATCH ? AND k.course_id = ? ORDER BY rank LIMIT 10',
+        [terms.flatMap(spellings).map((t) => `"${t}"*`).join(' OR '), courseId])));
     } catch { /* malformed query → no lexical hits */ }
   }
-  return out.slice(0, 10);
+  const seen = new Set<string>();
+  return out.filter((x) => { const k = `${x.lessonId}:${x.second}:${x.text}`; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 16);
+}
+
+/** The lesson the question is about: the open one, or one named in the question; with all its known text. */
+async function lessonText(deps: Deps, courseId: string, query: string, lessonId: string | null) {
+  const lessons = await deps.db.all<any>('SELECT id, title_ar, transcript, auto_transcript FROM lessons WHERE course_id = ? AND deleted_at IS NULL ORDER BY sort, created_at', [courseId]);
+  const asked = new Set(wordsOf(plainAr(query)));
+  const named = lessons.map((l) => { const w = wordsOf(plainAr(l.title_ar)); return { l, n: w.filter((x) => asked.has(x)).length / Math.max(1, w.length) }; }).sort((a, b) => b.n - a.n)[0];
+  const l = lessonId ? lessons.find((x) => x.id === lessonId) : named && named.n >= 0.6 ? named.l : null;
+  const full = l ? [l.transcript, l.auto_transcript].filter(Boolean).join('\n') : '';
+  return { titles: lessons.map((x, i) => `${i + 1}. ${x.title_ar}`), title: l?.title_ar ?? null, text: full.length > 7000 ? full.slice(0, 7000) + '\n…' : full };
 }
 
 /** Re-indexes a lesson transcript ("[mm:ss] text" lines) — called when the admin saves it. */
-export async function indexLesson(deps: Deps, lesson: { id: string; course_id: string; transcript: string; title_ar: string; description_ar: string }) {
+export async function indexLesson(deps: Deps, lesson: { id: string; course_id: string; transcript: string; auto_transcript?: string; title_ar: string; description_ar: string }) {
   const stmts = [{ sql: 'DELETE FROM knowledge_fts WHERE lesson_id = ?', params: [lesson.id] as any[] }];
   stmts.push({ sql: 'INSERT INTO knowledge_fts(course_id,lesson_id,second,text) VALUES (?,?,?,?)', params: [lesson.course_id, lesson.id, 0, `${lesson.title_ar}\n${lesson.description_ar}`] });
-  for (const line of lesson.transcript.split('\n')) {
+  for (const line of `${lesson.transcript}\n${lesson.auto_transcript ?? ''}`.split('\n')) {
     const m = /^\s*\[(\d{1,2}):(\d{2})(?::(\d{2}))?\]\s*(.+)$/.exec(line);
     if (!m) continue;
     const sec = m[3] ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : Number(m[1]) * 60 + Number(m[2]);
@@ -163,7 +197,8 @@ export async function send(c: Ctx, courseId: string, body: any) {
   const user = await c.deps.db.get<any>('SELECT full_name FROM users WHERE id = ?', [c.user!.id]);
   const mem = await c.deps.db.get<any>('SELECT summary, wiped_at FROM farouq_memory WHERE user_id = ? AND course_id = ?', [c.user!.id, courseId]);
   const sources = general ? [] : await retrieve(c.deps, courseId, text, ctxLesson, ctxSecond);
-  const indexedHere = ctxLesson ? sources.some((x) => x.lessonId === ctxLesson && Number(x.second) > 0) : true;
+  const known = general ? null : await lessonText(c.deps, courseId, text, ctxLesson);
+  const indexedHere = known?.text ? true : ctxLesson ? sources.some((x) => x.lessonId === ctxLesson && Number(x.second) > 0) : true;
   const history = await c.deps.db.all<any>(
     'SELECT role, content, context FROM farouq_messages WHERE user_id = ? AND course_id = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 12', [c.user!.id, courseId]);
 
@@ -187,7 +222,9 @@ export async function send(c: Ctx, courseId: string, body: any) {
     mem?.summary ? `ذاكرتك عن الطالب: ${mem.summary}` : '',
     lessonInfo ? `السؤال من درس «${lessonInfo.title_ar}» (محور «${lessonInfo.section}») عند الدقيقة ${fmt(ctxSecond ?? 0)}.` : '',
     lessonInfo && !indexedHere ? 'لا يوجد تفريغ مفهرس لهذا المقطع: لا تخمّن ما قيل فيه، واشرح المفهوم العام واطلب من الطالب توضيح ما سمعه.' : '',
-    sources.length ? 'مقتطفات من محتوى الدورة المعتمد:\n' + sources.map((x) => `- [${fmt(Number(x.second))}] ${x.text}`).join('\n') : '',
+    sources.length ? 'مقتطفات من محتوى الدورة المعتمد:\n' + sources.map((x) => `- ${x.title ? `«${x.title}» ` : ''}[${fmt(Number(x.second))}] ${x.text}`).join('\n') : '',
+    known?.titles.length ? `دروس الدورة بالترتيب:\n${known.titles.join('\n')}` : '',
+    known?.text ? `ما قيل وما ظهر على الشاشة في فيديو درس «${known.title}» مع التوقيت (مستخرج آليًا وقد يحوي أخطاء سماع بسيطة، فافهم المقصود). أجب منه مباشرة ولا تقل إنك لا تستطيع مشاهدة الفيديو:\n${known.text}` : '',
     general ? 'الدورات المتاحة الآن:\n' + (await coursesBrief(c.deps)) : '',
     imageNote,
   ].filter(Boolean).join('\n');

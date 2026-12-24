@@ -8,7 +8,7 @@ import '../core/state.dart';
 import '../ui/kit.dart';
 
 final _api = AdminState.I.api;
-const _homeSections = ['home.banners', 'home.courses', 'home.farouq'];
+const _homeSections = ['home.banners', 'home.courses'];
 
 class ControlCentreScreen extends StatefulWidget {
   const ControlCentreScreen({super.key});
@@ -54,7 +54,7 @@ class _ControlCentreScreenState extends State<ControlCentreScreen> with SingleTi
       final errors = ((r['errors'] as List?) ?? const []).cast<String>();
       if (mounted) {
         setState(() => _dirty = false);
-        if (errors.isEmpty) { showToast(context, context.L('حُفظت المسودة', 'Draft saved'), success: true); } else { _showErrors(errors); }
+        if (errors.isNotEmpty) _showErrors(errors);
       }
       return errors.isEmpty;
     } on ApiException catch (e) {
@@ -64,6 +64,18 @@ class _ControlCentreScreenState extends State<ControlCentreScreen> with SingleTi
       } else if (mounted) { showErr(context, e); }
       return false;
     } finally { if (mounted) setState(() => _saving = false); }
+  }
+
+  /// One button: keeps the changes and gives them to the students.
+  Future<void> _publish() async {
+    if (!await _save() || !mounted) return;
+    try {
+      await _api.post('/api/v1/admin/control/publish', {'revision': _revision, 'publishAt': null, 'note': null});
+      if (!mounted) return;
+      Sounds.play(Tone.success, volume: 0.45);
+      showToast(context, context.L('نُشرت التعديلات للطلاب', 'Students have it now'), success: true);
+      await _load();
+    } catch (e) { if (mounted) showErr(context, e); }
   }
 
   void _showErrors(List<String> errors) {
@@ -84,21 +96,20 @@ class _ControlCentreScreenState extends State<ControlCentreScreen> with SingleTi
       canPop: !_dirty,
       onPopInvokedWithResult: (did, _) async {
         if (did) return;
-        final leave = await confirmDialog(context, title: context.L('تغييرات غير محفوظة', 'Unsaved changes'), message: context.L('هل تريد المغادرة دون حفظ المسودة؟', 'Leave without saving the draft?'), confirm: context.L('مغادرة', 'Leave'), cancel: context.L('البقاء', 'Stay'));
+        final leave = await confirmDialog(context, title: context.L('تعديلات لم تُنشر', 'Unpublished changes'), message: context.L('المغادرة دون نشرها؟', 'Leave without publishing?'), confirm: context.L('مغادرة', 'Leave'), cancel: context.L('البقاء', 'Stay'));
         if (leave && context.mounted) { setState(() => _dirty = false); Navigator.pop(context); }
       },
       child: Scaffold(
-        appBar: ShuelaTopBar(title: context.L('مركز التحكم', 'Control centre'), actions: [
-          AnimatedSwitcher(duration: const Duration(milliseconds: 250), child: _dirty ? Tag(context.L('غير محفوظ', 'Unsaved'), color: context.pal.notice, key: const ValueKey('d')) : Tag('${context.L('منشور', 'Live')} v$_published', color: kSuccess, key: const ValueKey('c'))),
-          const SizedBox(width: 6),
-          IconButton(tooltip: context.L('حفظ المسودة', 'Save draft'), onPressed: _dirty && !_saving ? _save : null, icon: _saving ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.save_rounded)),
+        appBar: ShuelaTopBar(title: context.L('نصوص التطبيق وألوانه', 'App texts and colours'), actions: [
+          if (_saving) const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)))
+          else TextButton(onPressed: _dirty ? _publish : null, child: Text(context.L('نشر', 'Publish'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
         ]),
         body: cat == null
             ? (_err != null ? StateView(kind: StateKind.error, message: '$_err', actionLabel: context.L('إعادة المحاولة', 'Retry'), onAction: _load) : const Center(child: LoadingDots()))
             : Column(children: [
                 TabBar(controller: _tabs, isScrollable: true, tabAlignment: TabAlignment.start, indicatorColor: context.cs.primary, labelColor: context.cs.primary, tabs: [
-                  Tab(text: context.L('النصوص', 'Texts')), Tab(text: context.L('الهوية والحركة', 'Identity & motion')), Tab(text: context.L('القواعد', 'Rules')),
-                  Tab(text: context.L('العناصر والترتيب', 'Elements & order')), Tab(text: context.L('الصفحات', 'Pages')), Tab(text: context.L('المراجعة والنشر', 'Review & publish')),
+                  Tab(text: context.L('النصوص', 'Texts')), Tab(text: context.L('الألوان', 'Colours')), Tab(text: context.L('القواعد', 'Rules')),
+                  Tab(text: context.L('العناصر', 'Elements')), Tab(text: context.L('الصفحات', 'Pages')), Tab(text: context.L('النسخ السابقة', 'Earlier versions')),
                 ]),
                 Expanded(child: TabBarView(controller: _tabs, children: [
                   _TextsTab(cat: cat, texts: _sub('texts'), onChanged: _touch),
@@ -106,7 +117,7 @@ class _ControlCentreScreenState extends State<ControlCentreScreen> with SingleTi
                   _RulesTab(cat: cat, rules: _sub('rules'), onChanged: _touch),
                   _ElementsTab(cat: cat, doc: _doc, onChanged: _touch),
                   _PagesTab(pages: _sub('pages'), onChanged: _touch),
-                  _PublishTab(revision: () => _revision, dirty: () => _dirty, save: _save, reload: _load),
+                  _VersionsTab(key: ValueKey(_published), reload: _load),
                 ])),
               ]),
       ),
@@ -288,7 +299,7 @@ class _RulesTabState extends State<_RulesTab> with AutomaticKeepAliveClientMixin
     return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 60), children: [
       GlassCard(child: Text(context.L('القواعد تُطبّق على الخادم أيضًا. التعديل لا يغيّر محاولات اختبار جارية؛ كل محاولة تحتفظ بسياستها.', 'Rules are enforced by the server too. Running exam attempts keep their frozen policy.'), style: TextStyle(color: context.pal.muted))),
       const SizedBox(height: 10),
-      for (final e in defs.entries) Padding(padding: const EdgeInsets.only(bottom: 8), child: GlassCard(padding: const EdgeInsets.all(14), child: Row(children: [
+      for (final e in defs.entries.where((e) => !e.key.startsWith('exam.'))) Padding(padding: const EdgeInsets.only(bottom: 8), child: GlassCard(padding: const EdgeInsets.all(14), child: Row(children: [
         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(context.L(e.value['ar'] as String, e.value['en'] as String), style: const TextStyle(fontWeight: FontWeight.w700)),
           Text('${context.L('الافتراضي', 'Default')}: ${e.value['default']}  •  ${e.value['min']}–${e.value['max']}', style: TextStyle(color: context.pal.muted, fontSize: 12)),
@@ -402,80 +413,14 @@ class _PagesTabState extends State<_PagesTab> with AutomaticKeepAliveClientMixin
   }
 }
 
-class _PublishTab extends StatefulWidget {
-  const _PublishTab({required this.revision, required this.dirty, required this.save, required this.reload});
-  final int Function() revision;
-  final bool Function() dirty;
-  final Future<bool> Function() save;
+/// Go back to how the app was before.
+class _VersionsTab extends StatelessWidget {
+  const _VersionsTab({super.key, required this.reload});
   final Future<void> Function() reload;
   @override
-  State<_PublishTab> createState() => _PublishTabState();
-}
-
-class _PublishTabState extends State<_PublishTab> {
-  List<Map>? _changes;
-  final _vKey = GlobalKey<LoaderState<List>>();
-  bool _busy = false;
-
-  Future<void> _diff() async {
-    if (widget.dirty() && !await widget.save()) return;
-    try {
-      final r = await _api.post('/api/v1/admin/control/diff');
-      if (mounted) setState(() => _changes = ((r['changes'] as List?) ?? const []).cast<Map>());
-    } catch (e) { if (mounted) showErr(context, e); }
-  }
-
-  Future<void> _publish({int? at}) async {
-    if (widget.dirty() && !await widget.save()) return;
-    if (!mounted) return;
-    final note = await askText(context, title: context.L('ملاحظة النسخة', 'Version note'), hint: context.L('ما الذي تغيّر؟', 'What changed?'), required: false, confirm: at == null ? context.L('نشر الآن', 'Publish now') : context.L('جدولة', 'Schedule'));
-    if (note == null) return;
-    setState(() => _busy = true);
-    try {
-      final r = await _api.post('/api/v1/admin/control/publish', {'revision': widget.revision(), 'publishAt': at, 'note': note.isEmpty ? null : note});
-      if (!mounted) return;
-      Sounds.play(Tone.success, volume: 0.45);
-      showToast(context, r['scheduled'] == true ? context.L('تمت جدولة النسخة ${r['version']}', 'Version ${r['version']} scheduled') : context.L('نُشرت النسخة ${r['version']} — تصل للطلاب عند فتح التطبيق', 'Version ${r['version']} is live'), success: true);
-      setState(() => _changes = null);
-      await widget.reload();
-      _vKey.currentState?.reload();
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      if (e.code == 'config_invalid' && e.details is List) { showToast(context, e.message); } else { showErr(context, e); }
-    } finally { if (mounted) setState(() => _busy = false); }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 60), children: [
-      GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(context.L('١) راجع الفروق  ٢) انشر أو جدول  ٣) يمكنك التراجع لأي نسخة', '1) Review diff 2) Publish or schedule 3) Roll back any time'), style: context.tt.titleSmall),
-        const SizedBox(height: 12),
-        SoftButton(label: context.L('عرض الفروق عن النسخة المنشورة', 'Show diff vs live'), leading: const Icon(Icons.difference_outlined), height: 48, onPressed: _diff),
-        if (_changes != null) ...[
-          const SizedBox(height: 10),
-          if (_changes!.isEmpty) Text(context.L('لا توجد فروق — المسودة مطابقة للنسخة المنشورة.', 'No differences.'), style: TextStyle(color: context.pal.muted)),
-          for (final c in _changes!.take(200)) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${c['path']}', textDirection: TextDirection.ltr, style: const TextStyle(fontFamily: 'monospace', fontSize: 12, fontWeight: FontWeight.w700)),
-            Text('− ${jsonEncode(c['from'])}', textDirection: TextDirection.ltr, style: TextStyle(color: context.pal.notice, fontSize: 12.5)),
-            Text('+ ${jsonEncode(c['to'])}', textDirection: TextDirection.ltr, style: const TextStyle(color: kSuccess, fontSize: 12.5)),
-          ])),
-        ],
-        const SizedBox(height: 12),
-        PrimaryButton(label: context.L('نشر الآن', 'Publish now'), icon: Icons.rocket_launch_rounded, loading: _busy, onPressed: () => _publish()),
-        const SizedBox(height: 8),
-        SoftButton(label: context.L('جدولة النشر', 'Schedule'), leading: const Icon(Icons.schedule_rounded), height: 50, onPressed: () async {
-          final d = await showDatePicker(context: context, firstDate: DateTime.now(), lastDate: DateTime.now().add(const Duration(days: 180)));
-          if (d == null || !context.mounted) return;
-          final t = await showTimePicker(context: context, initialTime: TimeOfDay.now());
-          if (t == null) return;
-          _publish(at: DateTime(d.year, d.month, d.day, t.hour, t.minute).millisecondsSinceEpoch);
-        }),
-      ])),
-      const SizedBox(height: 14),
-      Text(context.L('النسخ', 'Versions'), style: context.tt.titleMedium),
-      const SizedBox(height: 8),
-      SizedBox(height: 520, child: Loader<List>(key: _vKey, load: () async => (await _api.get('/api/v1/admin/control/versions')) as List, builder: (context, list, reload) => list.isEmpty ? ListView(children: [StateView(kind: StateKind.empty, message: context.L('لم تُنشر أي نسخة بعد — يعمل التطبيق بالقيم الافتراضية المعتمدة.', 'Nothing published yet — the app uses the approved defaults.'), compact: true)]) : ListView(children: [
+  Widget build(BuildContext context) => Loader<List>(
+        load: () async => (await _api.get('/api/v1/admin/control/versions')) as List,
+        builder: (context, list, again) => list.isEmpty ? emptyList(context.L('لا توجد نسخ سابقة', 'No earlier versions')) : ListView(padding: const EdgeInsets.all(16), children: [
         for (final v in list.cast<Map>()) Padding(padding: const EdgeInsets.only(bottom: 8), child: GlassCard(padding: const EdgeInsets.all(12), child: Row(children: [
           Text('v${v['version']}', style: const TextStyle(fontWeight: FontWeight.w800)), const SizedBox(width: 10),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -483,14 +428,13 @@ class _PublishTabState extends State<_PublishTab> {
             Text(date((v['published_at'] ?? v['publish_at'] ?? v['created_at']) as int, ar: true, time: true), style: TextStyle(color: context.pal.muted, fontSize: 12)),
           ])),
           StatusChip(v['status'] as String),
-          if (v['status'] == 'scheduled') TextButton(onPressed: () async { try { await _api.post('/api/v1/admin/control/versions/${v['version']}/cancel'); reload(); } catch (e) { if (context.mounted) showErr(context, e); } }, child: Text(context.L('إلغاء', 'Cancel')))
+          if (v['status'] == 'scheduled') TextButton(onPressed: () async { try { await _api.post('/api/v1/admin/control/versions/${v['version']}/cancel'); again(); } catch (e) { if (context.mounted) showErr(context, e); } }, child: Text(context.L('إلغاء', 'Cancel')))
           else if (v['status'] != 'cancelled') TextButton(onPressed: () async {
             final ok = await confirmDialog(context, title: context.L('التراجع إلى v${v['version']}', 'Roll back to v${v['version']}'), message: context.L('ستُنشر نسخة جديدة بمحتوى هذه النسخة.', 'A new version with this content will be published.'), confirm: context.L('تراجع', 'Roll back'), cancel: context.L('إلغاء', 'Cancel'));
             if (!ok) return;
-            try { await _api.post('/api/v1/admin/control/versions/${v['version']}/rollback'); Sounds.play(Tone.success, volume: 0.4); reload(); widget.reload(); } catch (e) { if (context.mounted) showErr(context, e); }
+            try { await _api.post('/api/v1/admin/control/versions/${v['version']}/rollback'); Sounds.play(Tone.success, volume: 0.4); await again(); await reload(); } catch (e) { if (context.mounted) showErr(context, e); }
           }, child: Text(context.L('تراجع', 'Roll back'))),
         ]))),
-      ]))),
-    ]);
-  }
+        ]),
+      );
 }

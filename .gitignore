@@ -22,3 +22,5 @@ _spec/
 secrets/
 .env
 __pycache__/
+**/res/values/firebase.xml
+google-services*.json

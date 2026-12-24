@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shuela_ui/shuela_ui.dart';
+import 'core/push.dart';
 import 'core/state.dart';
 import 'screens/login.dart';
 import 'screens/shell.dart';
@@ -30,6 +31,7 @@ class _ShuelaAdminAppState extends State<ShuelaAdminApp> {
   void initState() {
     super.initState();
     st.expired.stream.listen((_) => navKey.currentState?.pushAndRemoveUntil(shuelaRoute(const LoginScreen()), (_) => false));
+    phoneNotes.start();
   }
 
   @override

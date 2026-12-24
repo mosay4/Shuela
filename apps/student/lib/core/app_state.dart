@@ -1,10 +1,13 @@
 // Single source of client state: session, preferences, published config (texts/theme/rules/elements),
 // catalog and the signed-in student's home data. Screens read it through AppScope.
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shuela_ui/shuela_ui.dart';
+import 'downloads.dart';
 import 'native.dart';
+import 'push.dart';
 
 const kApiBase = String.fromEnvironment('SHUELA_API', defaultValue: 'https://148.230.115.21:19443');
 
@@ -32,8 +35,8 @@ class AppState extends ChangeNotifier {
   /// True while an exam is on screen: nothing may cover it.
   bool inExam = false;
 
-  /// The floating Farouq was dragged away; it returns when the app is opened again.
-  final farouqHidden = ValueNotifier<bool>(false);
+  /// Moves when a notification arrives, so an open notifications page shows it at once.
+  final noteTick = ValueNotifier<int>(0);
 
   Map<String, dynamic> get config => (catalog['config'] as Map?)?.cast<String, dynamic>() ?? const {};
   Map<String, dynamic> get rules => (catalog['rules'] as Map?)?.cast<String, dynamic>() ?? const {};
@@ -55,8 +58,15 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
+  /// Under review, or a clearer receipt was asked for. An order without a receipt is not a request yet.
   Map<String, dynamic>? openOrder(String courseId) {
-    for (final o in ((home?['orders'] as List?) ?? const [])) { if (o['courseId'] == courseId) return (o as Map).cast<String, dynamic>(); }
+    for (final o in ((home?['orders'] as List?) ?? const [])) { if (o['courseId'] == courseId && o['status'] != 'awaiting_receipt') return (o as Map).cast<String, dynamic>(); }
+    return null;
+  }
+
+  /// The payment for this course was refused and nothing newer followed.
+  Map<String, dynamic>? rejected(String courseId) {
+    for (final o in ((home?['rejected'] as List?) ?? const [])) { if (o['courseId'] == courseId) return (o as Map).cast<String, dynamic>(); }
     return null;
   }
 
@@ -84,6 +94,7 @@ class AppState extends ChangeNotifier {
   void _expire(String code) {
     token = null; home = null;
     Native.writeToken(null);
+    phoneNotes.forget(); Downloads.I.clear();
     sessionExpired.add(code);
     notifyListeners();
   }
@@ -106,6 +117,8 @@ class AppState extends ChangeNotifier {
       final st = home!['serverTime'];
       if (st is int) serverOffsetMs = st - DateTime.now().millisecondsSinceEpoch;
       Api.putLocal(token!.substring(0, 8), 'home', home!);
+      for (final x in ((home!['subscriptions'] as List?) ?? const [])) { if (x['state'] == 'active' && x['endsAt'] is int) Downloads.I.extendCourse(x['courseId'] as String, x['endsAt'] as int); }
+      syncProgress();
       final l = me?['lang'];
       if (l is String && l != lang && prefs.getString('lang') == null) await setLang(l, sync: false);
     } on ApiException catch (e) {
@@ -113,6 +126,26 @@ class AppState extends ChangeNotifier {
     }
     notifyListeners();
   }
+
+  /// Sends watched parts; what could not be sent waits on the phone and goes with the next one.
+  Future<void> syncProgress([Map<String, dynamic>? item]) async {
+    final t = token;
+    if (t == null) return;
+    final key = 'u:${t.substring(0, 8)}:progress';
+    final wait = [...(jsonDecode(prefs.getString(key) ?? '[]') as List), ?item];
+    if (wait.isEmpty) return;
+    await prefs.setString(key, jsonEncode(wait.length > 60 ? wait.sublist(wait.length - 60) : wait));
+    if (_syncing) return;
+    _syncing = true;
+    try {
+      await api.post('/api/v1/progress/sync', {'items': wait.length > 60 ? wait.sublist(wait.length - 60) : wait});
+      final now = (jsonDecode(prefs.getString(key) ?? '[]') as List);
+      now.length > wait.length ? await prefs.setString(key, jsonEncode(now.sublist(wait.length))) : await prefs.remove(key);
+    } on ApiException catch (e) {
+      if (!e.isOffline && e.status < 500) await prefs.remove(key); // refused for good, not a network matter
+    } catch (_) {} finally { _syncing = false; }
+  }
+  bool _syncing = false;
 
   Future<void> loadAuthConfig() async {
     try { authConfig = ((await api.get('/api/v1/auth/config')) as Map).cast<String, dynamic>(); } catch (_) {}
@@ -123,6 +156,7 @@ class AppState extends ChangeNotifier {
     await Native.writeToken(t);
     await prefs.remove('guest');
     await refreshHome();
+    phoneNotes.sync();
     notifyListeners();
   }
 
@@ -132,6 +166,8 @@ class AppState extends ChangeNotifier {
     final t = token;
     try { await api.post('/api/v1/auth/logout'); } catch (_) {}
     if (t != null) await Api.clearAccount(t.substring(0, 8));
+    await Downloads.I.clear();
+    phoneNotes.forget();
     token = null; home = null; guest = false;
     await prefs.remove('guest');
     await Native.writeToken(null);

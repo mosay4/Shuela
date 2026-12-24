@@ -58,9 +58,9 @@ class Api {
     throw e;
   }
 
-  Future<dynamic> _send(Future<http.Response> Function() f) async {
+  Future<dynamic> _send(Future<http.Response> Function() f, {Duration limit = const Duration(seconds: 30)}) async {
     try {
-      final r = await f().timeout(const Duration(seconds: 30));
+      final r = await f().timeout(limit);
       return _decode(r);
     } on ApiException {
       rethrow;
@@ -85,7 +85,7 @@ class Api {
     return f;
   }
 
-  Future<dynamic> post(String path, [Object? body]) => _send(() async => _client.post(Uri.parse(url(path)), headers: await headers(), body: jsonEncode(body ?? {})));
+  Future<dynamic> post(String path, [Object? body, Duration limit = const Duration(seconds: 30)]) => _send(() async => _client.post(Uri.parse(url(path)), headers: await headers(), body: jsonEncode(body ?? {})), limit: limit);
   Future<dynamic> put(String path, [Object? body]) => _send(() async => _client.put(Uri.parse(url(path)), headers: await headers(), body: jsonEncode(body ?? {})));
   Future<dynamic> patch(String path, [Object? body]) => _send(() async => _client.patch(Uri.parse(url(path)), headers: await headers(), body: jsonEncode(body ?? {})));
   Future<dynamic> delete(String path) => _send(() async => _client.delete(Uri.parse(url(path)), headers: await headers()));
@@ -97,21 +97,11 @@ class Api {
       req.headers.addAll(await headers(json: false));
       req.files.add(http.MultipartFile.fromBytes(field, bytes, filename: filename));
       return http.Response.fromStream(await _client.send(req));
-    });
+    }, limit: const Duration(minutes: 5));
   }
 
-  /// Raw streamed body upload (large videos).
-  Future<dynamic> putStream(String path, Stream<List<int>> stream, int length, {Map<String, String>? query, void Function(int sent)? onProgress}) async {
-    return _send(() async {
-      final req = http.StreamedRequest('PUT', Uri.parse(url(path)).replace(queryParameters: query));
-      req.headers.addAll(await headers(json: false));
-      req.headers['content-type'] = 'application/octet-stream';
-      req.contentLength = length;
-      var sent = 0;
-      stream.listen((chunk) { sent += chunk.length; onProgress?.call(sent); req.sink.add(chunk); }, onDone: () => req.sink.close(), onError: (Object e) => req.sink.addError(e), cancelOnError: true);
-      return http.Response.fromStream(await _client.send(req));
-    });
-  }
+  /// One piece of a large file.
+  Future<dynamic> putBytes(String path, Uint8List bytes) => _send(() async => _client.put(Uri.parse(url(path)), headers: {...await headers(json: false), 'content-type': 'application/octet-stream'}, body: bytes), limit: const Duration(minutes: 2));
 
   Future<Uint8List> bytes(String path, {Map<String, String>? extra}) async {
     final r = await _client.get(Uri.parse(url(path)), headers: {...await headers(json: false), ...?extra}).timeout(const Duration(seconds: 60));

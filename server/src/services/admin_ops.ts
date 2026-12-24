@@ -9,6 +9,7 @@ import { bumpCatalog } from './catalog.ts';
 import { duplicateReceipts, orderView } from './orders.ts';
 import { notifyUser } from './notify.ts';
 import { createAdmin } from './auth.ts';
+import { cleanPopup, farouqPopup } from './farouq.ts';
 
 const DAY = 86_400_000;
 const now = (c: Ctx) => c.deps.clock.now();
@@ -158,7 +159,7 @@ export async function updateStudent(c: Ctx, id: string, b: any) {
 
 export async function banStudent(c: Ctx, id: string, b: any) {
   const ban = v.bool(b.ban, true);
-  const reason = ban ? v.str(b.reason, 'reason', { min: 3, max: 300 }) : null;
+  const reason = ban ? v.optStr(b.reason, 'reason', 300) ?? 'قرار إداري' : null;
   const until = ban && b.days ? now(c) + v.int(b.days, 'days', { min: 1, max: 3650 }) * DAY : null;
   const stmts = [{ sql: 'UPDATE users SET status = ?, ban_reason = ?, ban_until = ? WHERE id = ?', params: [ban ? 'banned' : 'active', reason, until, id] as any[] }, auditStmt(c, ban ? 'student.ban' : 'student.unban', 'user', id, { reason, until })];
   if (ban) stmts.push({ sql: "UPDATE sessions SET revoked_at = ?, revoke_reason = 'banned' WHERE user_id = ? AND revoked_at IS NULL", params: [now(c), id] });
@@ -195,18 +196,20 @@ export async function saveCoupon(c: Ctx, id: string | null, b: any) {
 
 export async function listMethods(c: Ctx, studentView = false) {
   const rows = await c.deps.db.all<any>(`SELECT * FROM payment_methods WHERE deleted_at IS NULL ${studentView ? 'AND active = 1' : ''} ORDER BY sort, created_at`);
-  return rows.map((m) => ({ id: m.id, name: { ar: m.name_ar, en: m.name_en }, beneficiary: m.beneficiary, account: m.account, currencies: parse(m.currencies, []), instructions: { ar: m.instructions_ar, en: m.instructions_en }, active: !!m.active, sort: m.sort }));
+  return rows.map((m) => ({ id: m.id, name: { ar: m.name_ar, en: m.name_en }, kind: m.kind, logos: parse(m.logos, []), ready: !!m.account, beneficiary: m.beneficiary, account: m.account, currencies: parse(m.currencies, []), instructions: { ar: m.instructions_ar, en: m.instructions_en }, active: !!m.active, sort: m.sort }));
 }
 export async function saveMethod(c: Ctx, id: string | null, b: any) {
-  const currencies = Array.isArray(b.currencies) ? b.currencies.map((x: any) => v.oneOf(x, 'currency', v.CURRENCIES)) : [];
+  const currencies = Array.isArray(b.currencies) ? b.currencies.map((x: any) => v.oneOf(x, 'currency', v.CURRENCIES)) : [...v.CURRENCIES];
+  const kind = v.oneOf(b.kind, 'kind', ['bank', 'network', 'international'] as const, 'bank');
+  const logos = Array.isArray(b.logos) ? b.logos.slice(0, 12).map((x: any) => v.str(x, 'logo', { max: 40 })) : null;
   const f = [v.str(b.nameAr, 'nameAr', { max: 80 }), v.optStr(b.nameEn, 'nameEn', 80) ?? '', v.optStr(b.beneficiary, 'beneficiary', 120) ?? '', v.optStr(b.account, 'account', 120) ?? '',
-    JSON.stringify(currencies), v.optStr(b.instructionsAr, 'instructionsAr', 2000) ?? '', v.optStr(b.instructionsEn, 'instructionsEn', 2000) ?? '', v.bool(b.active) ? 1 : 0];
-  if (v.bool(b.active) && (!f[3] || !currencies.length)) throw bad('method_incomplete', 'لا يمكن تفعيل وسيلة دفع بدون رقم حساب وعملة');
-  if (id) await c.deps.db.run('UPDATE payment_methods SET name_ar=?, name_en=?, beneficiary=?, account=?, currencies=?, instructions_ar=?, instructions_en=?, active=? WHERE id = ?', [...f, id]);
+    JSON.stringify(currencies), v.optStr(b.instructionsAr, 'instructionsAr', 2000) ?? '', v.optStr(b.instructionsEn, 'instructionsEn', 2000) ?? '', v.bool(b.active) ? 1 : 0, kind];
+  if (v.bool(b.active) && !f[3]) throw bad('method_incomplete', 'أضف رقم الحساب أو بيانات التحويل أولًا');
+  if (id) await c.deps.db.run('UPDATE payment_methods SET name_ar=?, name_en=?, beneficiary=?, account=?, currencies=?, instructions_ar=?, instructions_en=?, active=?, kind=?, logos=COALESCE(?, logos) WHERE id = ?', [...f, logos && JSON.stringify(logos), id]);
   else {
     id = newId();
     const max = await c.deps.db.get<{ m: number }>('SELECT COALESCE(MAX(sort),0) m FROM payment_methods');
-    await c.deps.db.run('INSERT INTO payment_methods(name_ar,name_en,beneficiary,account,currencies,instructions_ar,instructions_en,active,id,sort,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)', [...f, id, (max?.m ?? 0) + 1, now(c)]);
+    await c.deps.db.run('INSERT INTO payment_methods(name_ar,name_en,beneficiary,account,currencies,instructions_ar,instructions_en,active,kind,logos,id,sort,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', [...f, JSON.stringify(logos ?? []), id, (max?.m ?? 0) + 1, now(c)]);
   }
   await audit(c, 'payment_method.save', 'payment_method', id, { name: f[0], active: f[7] });
   return { id };
@@ -286,14 +289,16 @@ export async function ledgerCsv(c: Ctx) {
 const SECRET_KEYS = ['apiKey'];
 export async function getSettings(c: Ctx, key: string) {
   const r = await c.deps.db.get<{ value: string; updated_at: number }>('SELECT value, updated_at FROM settings WHERE key = ?', [key]);
-  const val = parse<any>(r?.value, {});
+  const val = key === 'farouq_popup' ? await farouqPopup(c.deps) : parse<any>(r?.value, {});
   if (val && typeof val === 'object') for (const k of SECRET_KEYS) if (val[k]) val[k] = '••••' + String(val[k]).slice(-4);
   return { key, value: val, updatedAt: r?.updated_at ?? null };
 }
 export async function putSettings(c: Ctx, key: string, b: any) {
-  if (!['farouq', 'mail', 'google', 'farouq_photo', 'drm', 'push'].includes(key)) throw bad('unknown_setting');
+  if (!['farouq', 'mail', 'google', 'farouq_photo', 'farouq_popup', 'drm', 'cert_site'].includes(key)) throw bad('unknown_setting');
   const cur = parse<any>((await c.deps.db.get<{ value: string }>('SELECT value FROM settings WHERE key = ?', [key]))?.value, {});
   let next = b.value;
+  if (key === 'farouq_popup') next = cleanPopup(next);
+  if (key === 'cert_site' && !/^https:\/\/[^\s?#]+$/.test(String(next?.url ?? ''))) throw bad('url_https', 'يجب أن يبدأ الرابط بـ https://');
   if (next && typeof next === 'object' && !Array.isArray(next)) {
     next = { ...cur, ...next };
     for (const k of SECRET_KEYS) if (typeof b.value[k] === 'string' && b.value[k].startsWith('••••')) next[k] = cur[k];
@@ -302,9 +307,11 @@ export async function putSettings(c: Ctx, key: string, b: any) {
     { sql: 'INSERT INTO settings(key,value,updated_by,updated_at) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = excluded.updated_at', params: [key, JSON.stringify(next), c.admin!.id, now(c)] },
     auditStmt(c, 'settings.update', 'settings', key, { fields: next && typeof next === 'object' ? Object.keys(next) : null }),
   ]);
-  if (key === 'farouq_photo') await bumpCatalog(c.deps);
+  if (key === 'farouq_photo' || key === 'farouq_popup') await bumpCatalog(c.deps);
   return getSettings(c, key);
 }
+
+export async function noteFirebase(c: Ctx, kind: string) { await audit(c, 'settings.firebase', 'settings', kind); }
 
 export async function mailOutbox(c: Ctx) {
   return c.deps.db.all('SELECT id, to_email AS toEmail, subject, body, provider, status, created_at AS createdAt FROM mail_outbox ORDER BY created_at DESC LIMIT 100');

@@ -4,21 +4,51 @@ import 'package:flutter/material.dart';
 import 'package:shuela_ui/shuela_ui.dart';
 import '../core/state.dart';
 import '../ui/kit.dart';
+import 'courses.dart';
 
 final _api = AdminState.I.api;
 
 class ExamsScreen extends StatelessWidget {
   const ExamsScreen({super.key});
   @override
-  Widget build(BuildContext context) => DefaultTabController(
-        length: 2,
-        child: AdminPage(
-          title: context.L('نتائج الاختبارات', 'Exam results'),
-          body: Column(children: [
-            TabBar(indicatorColor: context.cs.primary, labelColor: context.cs.primary, tabs: [Tab(text: context.L('بانتظار الإرسال', 'Waiting')), Tab(text: context.L('أُرسلت', 'Sent'))]),
-            const Expanded(child: TabBarView(children: [_List(status: 'pending'), _List(status: 'sent')])),
-          ]),
-        ),
+  Widget build(BuildContext context) => TabsPage(
+        title: context.L('الاختبارات', 'Exams'),
+        actions: [IconButton(tooltip: context.L('إعدادات الاختبار', 'Exam settings'), icon: const Icon(Icons.tune_rounded), onPressed: () => showExamSettings(context))],
+        tabs: [
+          (context.L('النتائج', 'Results'), const _List(status: 'pending'), (context.st.badges['exams'] ?? 0) as int),
+          (context.L('أُرسلت', 'Sent'), const _List(status: 'sent'), 0),
+          (context.L('الأسئلة', 'Questions'), const _Banks(), 0),
+        ],
+      );
+}
+
+/// When results and certificates go out, the pass mark and the number of tries. Students never see these.
+Future<void> showExamSettings(BuildContext context) async {
+  try {
+    final v = ((await _api.get('/api/v1/admin/exam-settings')) as Map).cast<String, dynamic>();
+    if (!context.mounted) return;
+    String h(int n) => n == 0 ? context.L('فورًا', 'At once') : n % 24 == 0 && n >= 48 ? daysText(n ~/ 24, ar: context.st.ar) : context.L('$n ساعة', '$n h');
+    await showFormSheet(context, title: context.L('إعدادات الاختبار', 'Exam settings'), initial: v, fields: [
+      FieldSpec('resultDelayHours', context.L('تصل النتيجة بعد التسليم', 'Result after submission'), kind: FieldKind.number, choices: {for (final n in {0, 6, 12, 24, 48, v['resultDelayHours'] as int}) n: h(n)}),
+      FieldSpec('certDelayHours', context.L('تصل الشهادة بعد النتيجة', 'Certificate after the result'), kind: FieldKind.number, choices: {for (final n in {0, 24, 72, 168, v['certDelayHours'] as int}) n: h(n)}),
+      FieldSpec('passPct', context.L('نسبة النجاح', 'Pass mark'), kind: FieldKind.number, choices: {for (final n in {50, 60, 70, 80, 90, v['passPct'] as int}) n: '$n%'}),
+      FieldSpec('attempts', context.L('عدد المحاولات', 'Tries'), kind: FieldKind.number, choices: const {1: '1', 2: '2', 3: '3', 5: '5'}),
+    ], onSave: (x) => _api.put('/api/v1/admin/exam-settings', x));
+  } catch (e) { if (context.mounted) showErr(context, e); }
+}
+
+/// Choose a course to edit its questions.
+class _Banks extends StatelessWidget {
+  const _Banks();
+  @override
+  Widget build(BuildContext context) => Loader<List>(
+        load: () async => (await _api.get('/api/v1/admin/courses')) as List,
+        builder: (context, all, reload) {
+          final list = all.cast<Map>().where((c) => c['deletedAt'] == null).toList();
+          return list.isEmpty ? emptyList(context.L('أضف دورة أولًا', 'Add a course first')) : ListView(padding: const EdgeInsets.all(16), children: [
+            for (final c in list) GlassCard(margin: const EdgeInsets.only(bottom: 10), padding: EdgeInsets.zero, child: NavRow(icon: Icons.quiz_outlined, title: c['titleAr'] as String? ?? '', onTap: () => go(context, CourseEditor(courseId: c['id'] as String, initialTab: 2)))),
+          ]);
+        },
       );
 }
 

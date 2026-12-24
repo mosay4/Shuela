@@ -10,7 +10,9 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shuela_ui/shuela_ui.dart';
 import 'package:video_player/video_player.dart';
 import '../core/app_state.dart';
+import '../core/downloads.dart';
 import '../core/native.dart';
+import 'download_ui.dart';
 import 'farouq.dart';
 import 'learn.dart';
 
@@ -28,6 +30,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
   VideoPlayerController? _vc;
   String? _watermark;
   int _expiresAt = 0;
+  bool _local = false; // playing the copy saved in the app
   bool _loading = true, _controls = true, _locked = false, _fullscreen = false, _captured = false;
   String? _error;
   double _speed = 1;
@@ -75,10 +78,21 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     _ranges.clear(); _rangeStart = null; _lastPos = -1;
     if (_lesson['hasVideo'] != true) { setState(() { _loading = false; _error = context.t('player.no_video'); }); return; }
     try {
-      final p = await AppState.I.api.post('/api/v1/lessons/${_lesson['id']}/play');
-      _watermark = p['watermark'] as String?;
-      _expiresAt = p['expiresAt'] as int;
-      final vc = VideoPlayerController.networkUrl(Uri.parse(p['url'] as String), videoPlayerOptions: VideoPlayerOptions(allowBackgroundPlayback: false));
+      final id = _lesson['id'] as String;
+      final saved = Downloads.I.ready(id, videoVersion: _lesson['videoVersion'] as int?);
+      dynamic p;
+      try {
+        // With a saved copy the server is asked only briefly: it knows where the student stopped.
+        final ask = AppState.I.api.post('/api/v1/lessons/$id/play');
+        p = saved == null ? await ask : await ask.timeout(const Duration(seconds: 3));
+      } on TimeoutException { p = null; } on ApiException catch (e) { if (saved == null || !e.isOffline) rethrow; }
+      if (p == null && AppState.I.now >= saved!.endsAt) throw ApiException(403, 'subscription_inactive', AppState.I.strings.t('player.offline_expired'));
+      _local = saved != null;
+      _watermark = (p?['watermark'] ?? saved?.watermark) as String?;
+      _expiresAt = (p?['expiresAt'] ?? saved?.endsAt) as int;
+      p ??= {'resumeAt': AppState.I.prefs.getInt('pos.$id') ?? 0};
+      final options = VideoPlayerOptions(allowBackgroundPlayback: false);
+      final vc = saved != null ? VideoPlayerController.file(saved.file, videoPlayerOptions: options) : VideoPlayerController.networkUrl(Uri.parse(p['url'] as String), videoPlayerOptions: options);
       await vc.initialize();
       final resume = at ?? (p['resumeAt'] as int? ?? 0);
       final dur = vc.value.duration.inSeconds;
@@ -100,6 +114,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     _sample?.cancel(); _flush?.cancel(); _renew?.cancel();
     _sample = Timer.periodic(const Duration(seconds: 1), (_) => _samplePos());
     _flush = Timer.periodic(const Duration(seconds: 20), (_) => _flushNow());
+    if (_local) return;
     final ms = _expiresAt - AppState.I.now - 90 * 1000;
     _renew = Timer(Duration(milliseconds: math.max(5000, ms)), _renewLink);
   }
@@ -170,11 +185,10 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     if (_rangeStart != null) _rangeStart = _lastPos;
     _wall.reset();
     if (v.isPlaying) _wall.start();
-    try {
-      await AppState.I.api.post('/api/v1/progress/sync', {'items': [{'lessonId': _lesson['id'], 'ranges': ranges, 'position': v.position.inSeconds, 'duration': v.duration.inSeconds, 'elapsedMs': elapsed}]});
-    } catch (_) {
-      _ranges.insertAll(0, ranges); // retried on the next flush
-    }
+    final lesson = _lesson['id'] as String;
+    AppState.I.prefs.setInt('pos.$lesson', v.position.inSeconds);
+    // What was watched without internet is kept on the phone and sent with the next sync.
+    await AppState.I.syncProgress({'lessonId': lesson, 'ranges': ranges, 'position': v.position.inSeconds, 'duration': v.duration.inSeconds, 'elapsedMs': elapsed});
   }
 
   void _autoHide() {
@@ -195,6 +209,15 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     HapticFeedback.lightImpact();
     setState(() => _seekFlash = sec);
     Future.delayed(const Duration(milliseconds: 650), () { if (mounted) setState(() => _seekFlash = null); });
+  }
+
+  void _togglePlay() {
+    final vc = _vc;
+    if (vc == null || _locked) return;
+    HapticFeedback.lightImpact();
+    vc.value.isPlaying ? vc.pause() : vc.play();
+    setState(() => _controls = true);
+    _autoHide();
   }
 
   Future<void> _setFullscreen(bool on) async {
@@ -284,9 +307,10 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
             curve: Curves.easeInOut,
             child: IgnorePointer(child: Text(_watermark!, style: TextStyle(color: Colors.white.withValues(alpha: 0.16), fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: 2))),
           ),
-        // Gesture layer: tap toggles controls; double-tap left/right seeks ±10s.
+        // Gesture layer: a tap shows the controls; twice on the right +10 s, on the left −10 s, in the middle pause/play.
         Row(textDirection: TextDirection.ltr, children: [
           Expanded(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _toggleControls, onDoubleTap: () => _seekBy(-10))),
+          Expanded(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _toggleControls, onDoubleTap: _togglePlay)),
           Expanded(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _toggleControls, onDoubleTap: () => _seekBy(10))),
         ]),
         if (_seekFlash != null)
@@ -296,11 +320,11 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
           duration: const Duration(milliseconds: 250),
           child: IgnorePointer(ignoring: !_controls && !_locked, child: _locked ? _lockedOverlay(context) : _overlay(context)),
         ),
-        // «اشرح لي يا فاروق ؟» lives inside the video, in its top corner, and never hides with the controls.
+        // «اشرح لي يا فاروق ؟» sits in the video's top corner and comes and goes with the controls.
         if (vc != null && !_locked && _ask == null && AppState.I.visible('player.explain_btn'))
           PositionedDirectional(
             top: _fullscreen ? 14 : 10, end: _fullscreen ? 18 : 10,
-            child: Pressable(
+            child: IgnorePointer(ignoring: !_controls, child: AnimatedOpacity(opacity: _controls ? 1 : 0, duration: const Duration(milliseconds: 250), child: Pressable(
               onTap: _explain,
               radius: 14,
               child: Container(
@@ -312,7 +336,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
                   Text(s.t('player.explain'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5)),
                 ]),
               ),
-            ),
+            ))),
           ),
       ]),
     );
@@ -335,9 +359,10 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
     final pos = v?.position ?? Duration.zero;
     final dur = v?.duration ?? Duration.zero;
     final playing = v?.isPlaying ?? false;
-    return DecoratedBox(
-      decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x88000000), Color(0x00000000), Color(0x00000000), Color(0xAA000000)], stops: [0, 0.25, 0.6, 1])),
-      child: Column(children: [
+    // The shade takes no touches: taps between the buttons still reach the gesture layer below.
+    return Stack(children: [
+      const Positioned.fill(child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x88000000), Color(0x00000000), Color(0x00000000), Color(0xAA000000)], stops: [0, 0.25, 0.6, 1]))))),
+      Column(children: [
         SizedBox(height: 48, child: Row(children: [
           if (_fullscreen) IconButton(tooltip: s.t('common.back'), onPressed: () => _setFullscreen(false), icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white)),
           PopupMenuButton<double>(
@@ -367,7 +392,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
           child: Row(textDirection: TextDirection.ltr, children: [
             Text(clock(pos.inSeconds), style: const TextStyle(color: Colors.white, fontSize: 12, fontFeatures: [FontFeature.tabularFigures()])),
             Expanded(child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(trackHeight: 3, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7), overlayShape: const RoundSliderOverlayShape(overlayRadius: 14), activeTrackColor: context.cs.primary, inactiveTrackColor: Colors.white24, thumbColor: Colors.white),
+              data: SliderTheme.of(context).copyWith(trackHeight: 3, thumbShape: FlameThumb(context.cs.primary), overlayShape: const RoundSliderOverlayShape(overlayRadius: 14), activeTrackColor: context.cs.primary, inactiveTrackColor: Colors.white24),
               child: Directionality(textDirection: TextDirection.ltr, child: Slider(
                 value: dur.inMilliseconds == 0 ? 0 : (pos.inMilliseconds / dur.inMilliseconds).clamp(0.0, 1.0),
                 onChanged: (x) { _vc?.seekTo(dur * x); _autoHide(); },
@@ -378,7 +403,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
           ]),
         ),
       ]),
-    );
+    ]);
   }
 
   @override
@@ -458,7 +483,7 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(child: Text(s.pick(_lesson['title']), style: context.tt.titleLarge?.copyWith(fontSize: 20, height: 1.5))),
           if (app.visible('player.save_btn')) IconButton(tooltip: _saved ? s.t('player.saved') : s.t('player.save'), onPressed: _toggleSave, icon: Icon(_saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, color: _saved ? context.cs.primary : null)),
-          if (app.visible('player.download_btn')) IconButton(tooltip: s.t('player.download'), onPressed: () => showToast(context, s.t('player.download_unavailable')), icon: const Icon(Icons.file_download_outlined)),
+          if (app.visible('player.download_btn')) if (_lesson['hasVideo'] == true) LessonDownloadButton(courseId: widget.courseId, lessonId: _lesson['id'] as String),
         ]),
         if (short.isNotEmpty) Text(short, style: context.tt.bodyMedium?.copyWith(color: context.pal.muted, height: 1.7)),
         AnimatedSize(
@@ -497,5 +522,25 @@ class _PlayerScreenState extends State<PlayerScreen> with WidgetsBindingObserver
         ],
       ],
     );
+  }
+}
+
+/// The end of the progress line: the Shuela flame in the line's own red.
+class FlameThumb extends SliderComponentShape {
+  const FlameThumb(this.color);
+  final Color color;
+  static const _h = 24.0;
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size(_h * kFlameAspect, _h);
+  @override
+  void paint(PaintingContext context, Offset center, {required Animation<double> activationAnimation, required Animation<double> enableAnimation, required bool isDiscrete, required TextPainter labelPainter, required RenderBox parentBox, required SliderThemeData sliderTheme, required TextDirection textDirection, required double value, required double textScaleFactor, required Size sizeWithOverflow}) {
+    final h = _h * (1 + activationAnimation.value * 0.25), scale = h / 659;
+    final c = context.canvas..save();
+    // The base of the flame rests on the line.
+    c.translate(center.dx - 388 * scale / 2, center.dy - h * 0.62);
+    c.scale(scale);
+    c.drawPath(flamePath(), Paint()..color = Colors.black38..maskFilter = const MaskFilter.blur(BlurStyle.normal, 60));
+    c.drawPath(flamePath(), Paint()..color = color..isAntiAlias = true);
+    c.restore();
   }
 }

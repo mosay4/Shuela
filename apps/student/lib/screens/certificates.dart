@@ -1,11 +1,9 @@
-// «شهاداتي»: list, an on-screen certificate, a PDF (Arabic font + verification QR) to save/share,
+// «شهاداتي»: list, the certificate on screen exactly as its PDF, saving and sharing the PDF,
 // WhatsApp sharing of the public verification link.
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
 import 'package:share_plus/share_plus.dart';
 import 'package:shuela_ui/shuela_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -103,58 +101,14 @@ class _CertificateScreenState extends State<CertificateScreen> {
   Future<File> _pdf() async {
     final d = _d!;
     final c = (d['certificate'] as Map).cast<String, dynamic>();
-    final s = context.s;
-    final bold = pw.Font.ttf(await rootBundle.load('packages/shuela_ui/assets/fonts/Cairo-ExtraBold.ttf'));
-    final reg = pw.Font.ttf(await rootBundle.load('packages/shuela_ui/assets/fonts/Cairo-Regular.ttf'));
-    final tpl = (d['template'] as Map?)?['imageFile'] as String?;
-    Uint8List? bg;
-    if (tpl != null) { try { bg = await AppState.I.api.bytes('/media/p/$tpl'); } catch (_) {} }
-    const red = PdfColor.fromInt(0xFFA00102);
-    final doc = pw.Document(theme: pw.ThemeData.withFont(base: reg, bold: bold));
-    doc.addPage(pw.Page(
-      pageFormat: PdfPageFormat.a4.landscape,
-      margin: pw.EdgeInsets.zero,
-      textDirection: pw.TextDirection.rtl,
-      build: (_) => pw.Stack(children: [
-        if (bg != null) pw.Positioned.fill(child: pw.Image(pw.MemoryImage(bg), fit: pw.BoxFit.cover))
-        else pw.Positioned.fill(child: pw.Container(margin: const pw.EdgeInsets.all(22), decoration: pw.BoxDecoration(border: pw.Border.all(color: red, width: 3), borderRadius: pw.BorderRadius.circular(14)))),
-        pw.Positioned.fill(child: pw.Padding(
-          padding: const pw.EdgeInsets.fromLTRB(70, 60, 70, 50),
-          child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.center, children: [
-            pw.Text('مؤسسة شعلة التعليمية', style: pw.TextStyle(font: bold, fontSize: 22, color: red)),
-            pw.SizedBox(height: 26),
-            pw.Text('شهادة إتمام', style: pw.TextStyle(font: bold, fontSize: 40)),
-            pw.SizedBox(height: 18),
-            pw.Text('تشهد مؤسسة شعلة التعليمية بأن', style: const pw.TextStyle(fontSize: 16)),
-            pw.SizedBox(height: 10),
-            pw.Text(c['holderName'] as String, style: pw.TextStyle(font: bold, fontSize: 32, color: red)),
-            pw.SizedBox(height: 10),
-            pw.Text('قد أتمّ بنجاح دورة', style: const pw.TextStyle(fontSize: 16)),
-            pw.SizedBox(height: 8),
-            pw.Text(s.pick(c['courseTitle']), style: pw.TextStyle(font: bold, fontSize: 24)),
-            pw.SizedBox(height: 8),
-            pw.Text('بدرجة ${c['scorePct']}%', style: const pw.TextStyle(fontSize: 16)),
-            pw.Spacer(),
-            pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
-              pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-                pw.Text('رقم الشهادة: ${c['serial']}', style: const pw.TextStyle(fontSize: 12)),
-                pw.Text('رمز التحقق: ${c['code']}', style: const pw.TextStyle(fontSize: 12)),
-                pw.Text('تاريخ الإصدار: ${date(c['issuedAt'] as int, ar: true)}', style: const pw.TextStyle(fontSize: 12)),
-              ]),
-              pw.Spacer(),
-              pw.Column(children: [
-                pw.BarcodeWidget(barcode: pw.Barcode.qrCode(), data: d['verifyUrl'] as String, width: 84, height: 84, color: PdfColors.black),
-                pw.SizedBox(height: 4),
-                pw.Text('امسح للتحقق', style: const pw.TextStyle(fontSize: 10)),
-              ]),
-            ]),
-          ]),
-        )),
-      ]),
-    ));
+    final design = (d['template'] as Map?)?['imageFile'] as String?;
+    final bytes = await certificatePdf(
+      design: design == null ? null : await AppState.I.api.bytes('/media/p/$design'),
+      layout: CertLayout.of((d['template'] as Map?)?['layout']), name: c['holderName'] as String, url: d['verifyUrl'] as String,
+    );
     final dir = await getTemporaryDirectory();
     final f = File('${dir.path}/SHUELA-${c['serial']}.pdf');
-    await f.writeAsBytes(await doc.save(), flush: true);
+    await f.writeAsBytes(bytes, flush: true);
     return f;
   }
 
@@ -183,41 +137,16 @@ class _CertificateScreenState extends State<CertificateScreen> {
     if (d == null) return Scaffold(appBar: ShuelaTopBar(title: s.t('certs.title')), body: _err != null ? StateView(kind: StateKind.error, message: _err.toString(), actionLabel: s.t('common.retry'), onAction: _load) : const Center(child: LoadingDots()));
     final c = (d['certificate'] as Map).cast<String, dynamic>();
     final revoked = c['status'] == 'revoked';
+    final design = (d['template'] as Map?)?['imageFile'] as String?;
     return Scaffold(
       appBar: ShuelaTopBar(title: s.pick(c['courseTitle'])),
       body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 40), children: [
-        Reveal(child: AspectRatio(
-          aspectRatio: 1.414,
-          child: Container(
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 30, offset: const Offset(0, 14))]),
-            padding: const EdgeInsets.all(10),
-            child: Container(
-              decoration: BoxDecoration(border: Border.all(color: kRed, width: 2), borderRadius: BorderRadius.circular(12)),
-              padding: const EdgeInsets.all(14),
-              child: FittedBox(child: SizedBox(width: 560, height: 370, child: DefaultTextStyle(
-                style: const TextStyle(color: Colors.black, fontFamily: 'packages/shuela_ui/Cairo'),
-                child: Column(children: [
-                  const Row(mainAxisAlignment: MainAxisAlignment.center, children: [FlameLogo(height: 34), SizedBox(width: 8), Text('مؤسسة شعلة التعليمية', style: TextStyle(color: kRed, fontWeight: FontWeight.w800, fontSize: 18))]),
-                  const SizedBox(height: 16),
-                  const Text('شهادة إتمام', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 10),
-                  const Text('تشهد مؤسسة شعلة التعليمية بأن', style: TextStyle(fontSize: 14)),
-                  const SizedBox(height: 6),
-                  Text(c['holderName'] as String, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: kRed)),
-                  const SizedBox(height: 6),
-                  const Text('قد أتمّ بنجاح دورة', style: TextStyle(fontSize: 14)),
-                  Text(s.pick(c['courseTitle']), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                  Text('بدرجة ${c['scorePct']}%', style: const TextStyle(fontSize: 14)),
-                  const Spacer(),
-                  Row(children: [
-                    Text('${c['serial']}  •  ${date(c['issuedAt'] as int, ar: true)}', style: const TextStyle(fontSize: 11, color: Colors.black54)),
-                    const Spacer(),
-                    Text(c['code'] as String, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.5)),
-                  ]),
-                ]),
-              ))),
-            ),
-          ),
+        Reveal(child: Container(
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.14), blurRadius: 28, offset: const Offset(0, 12))]),
+          child: ClipRRect(borderRadius: BorderRadius.circular(16), child: InteractiveViewer(maxScale: 4, child: CertificateView(
+            design: design == null ? null : NetworkImage(AppState.I.media(design)), layout: CertLayout.of((d['template'] as Map?)?['layout']),
+            name: c['holderName'] as String, url: d['verifyUrl'] as String,
+          ))),
         )),
         const SizedBox(height: 18),
         if (revoked) GlassCard(color: context.pal.notice.withValues(alpha: 0.08), child: Text(s.t('certs.revoked'), style: TextStyle(color: context.pal.notice, fontWeight: FontWeight.w800)))

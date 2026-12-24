@@ -44,3 +44,11 @@ Every value is checked against the bounds in `contracts/ui_catalog.json`. Requir
 * **iOS.** Bundle IDs `com.shuela.student` and `com.shuela.admin`, icons, launch screen, Arabic and English localisation and permission strings are already in place. Distribution needs the owner's Apple account.
 
 See `OWNER_INPUTS.md` for what is waiting on the owner.
+
+## Round of 24-12
+
+- **Push**: `services/push.ts` sends FCM HTTP v1 straight from an outbox (retries, dead tokens dropped). The apps register through `PhoneNotes` (shuela_ui); without the key, an open app polls every 15 s.
+- **Video uploads**: 2 MB pieces, four at a time, resumable (`upload_sessions`); MP4s are made fast-start and the length is read on the server.
+- **Farouq and videos**: `shuela-video.service` (`src/video_worker.ts`) transcribes speech and reads on-screen text into `auto_transcript`. Tools live in `/opt/shuela/tools`.
+- **Certificates**: one per passing attempt, handed over `exam.certDelayHours` after the result. The QR holds a signed link (ES256, key in `/var/lib/shuela/certificate.key`) that `site/c/index.html` checks in the browser without contacting this server — so revoking a certificate does not change that page.
+- **Admin app**: home shows eight sections only; anything rarely needed sits under «خيارات إضافية» or Settings → Advanced.

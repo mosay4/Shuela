@@ -1,5 +1,6 @@
 // Test harness: in-memory SQLite, controllable clock, memory storage, fake AI provider.
 import { resolve, dirname } from 'node:path';
+import { generateKeyPairSync } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { NodeSqliteDb, migrate } from '../src/db/db.ts';
 import { MemoryStorage } from '../src/lib/storage.ts';
@@ -15,6 +16,8 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
 
+const CERT_KEY = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' }) as string;
+
 export interface World { deps: Deps; clock: TestClock; db: NodeSqliteDb; app: ReturnType<typeof createApp>; aiCalls: ChatRequest[]; storage: MemoryStorage }
 
 export async function world(): Promise<World> {
@@ -28,7 +31,7 @@ export async function world(): Promise<World> {
   const ai: AiProviderFactory = (s) => (s.enabled && s.apiKey ? { name: 'fake', async chat(r) { aiCalls.push(r); return { text: `رد تجريبي (${r.messages.length})`, tokensIn: 100, tokensOut: 50, costMicros: 1200 }; } } : null);
   const deps: Deps = {
     db, clock, storage, mail: new OutboxMail(db, () => clock.now()), ai,
-    cfg: { env: 'test', publicBaseUrl: 'https://test.shuela', mediaSecret: 'test-secret', uploadMaxImage: 8 << 20, uploadMaxFile: 25 << 20, uploadMaxVideo: 50 << 20, catalogPath: resolve(HERE, '../../contracts/ui_catalog.json') },
+    cfg: { env: 'test', publicBaseUrl: 'https://test.shuela', mediaSecret: 'test-secret', certBaseUrl: 'https://cert.test/c/', certKeyPem: CERT_KEY, uploadMaxImage: 8 << 20, uploadMaxFile: 25 << 20, uploadMaxVideo: 50 << 20, catalogPath: resolve(HERE, '../../contracts/ui_catalog.json') },
   };
   const app = createApp(deps, { storageRoot: '/tmp/shuela-test-none' });
   return { deps, clock, db, app, aiCalls, storage };

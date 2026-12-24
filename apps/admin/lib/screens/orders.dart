@@ -9,8 +9,7 @@ import 'students.dart';
 final _api = AdminState.I.api;
 
 class OrdersScreen extends StatefulWidget {
-  const OrdersScreen({super.key, this.standalone = false});
-  final bool standalone;
+  const OrdersScreen({super.key});
   @override
   State<OrdersScreen> createState() => _OrdersScreenState();
 }
@@ -19,24 +18,28 @@ class _OrdersScreenState extends State<OrdersScreen> {
   String _status = 'pending_review';
   final _q = TextEditingController();
   final _key = GlobalKey<LoaderState<List>>();
+  void _tick() => _key.currentState?.reload();
+  @override
+  void initState() { super.initState(); AdminState.I.noteTick.addListener(_tick); }
+  @override
+  void dispose() { AdminState.I.noteTick.removeListener(_tick); _q.dispose(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
     final st = context.st;
-    final statuses = {'pending_review': context.L('بانتظار المراجعة', 'Pending'), 'awaiting_receipt': context.L('بانتظار السند', 'No receipt'), 'reupload_requested': context.L('إعادة رفع', 'Re-upload'), 'approved': context.L('مقبولة', 'Approved'), 'rejected': context.L('مرفوضة', 'Rejected'), '': context.L('الكل', 'All')};
+    final statuses = {'pending_review': context.L('بانتظارك', 'Waiting'), 'approved': context.L('مقبولة', 'Approved'), 'rejected': context.L('مرفوضة', 'Rejected'), 'all': context.L('الكل', 'All')};
     return AdminPage(
-      title: context.L('الطلبات', 'Orders'),
-      showBack: widget.standalone,
+      title: context.L('الاشتراكات', 'Subscriptions'),
       actions: [
         IconButton(tooltip: context.L('طلبات الأجهزة والأسماء', 'Device & name requests'), onPressed: () async { await go(context, const RequestsScreen()); st.refreshBadges(); }, icon: Badge(isLabelVisible: ((st.badges['requests'] ?? 0) as int) > 0, label: Text('${st.badges['requests'] ?? 0}'), backgroundColor: context.cs.primary, child: const Icon(Icons.phonelink_lock_rounded))),
       ],
       body: Column(children: [
-        Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 8), child: ShuelaField(controller: _q, hint: context.L('بحث برقم الطلب أو الاسم أو البريد', 'Search by number, name or email'), icon: Icons.search_rounded, onSubmitted: (_) => _key.currentState?.reload(), textInputAction: TextInputAction.search)),
+        Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 8), child: ShuelaField(controller: _q, hint: context.L('ابحث باسم الطالب أو رقم الطلب', 'Search by name or number'), icon: Icons.search_rounded, onSubmitted: (_) => _key.currentState?.reload(), textInputAction: TextInputAction.search)),
         PillTabs<String>(items: statuses.keys.toList(), selected: _status, label: (s) => statuses[s]!, onSelect: (s) { setState(() => _status = s); _key.currentState?.reload(); }),
         const SizedBox(height: 8),
         Expanded(child: Loader<List>(
           key: _key,
-          load: () async => (await _api.get('/api/v1/admin/orders', query: {if (_status.isNotEmpty) 'status': _status, if (_q.text.trim().isNotEmpty) 'q': _q.text.trim()})) as List,
+          load: () async => (await _api.get('/api/v1/admin/orders', query: {'status': _status, if (_q.text.trim().isNotEmpty) 'q': _q.text.trim()})) as List,
           builder: (context, list, reload) => list.isEmpty
               ? ListView(children: [const SizedBox(height: 60), StateView(kind: StateKind.empty, message: context.L('لا توجد طلبات هنا', 'No orders here'))])
               : ListView.builder(
@@ -119,7 +122,7 @@ class _OrderDetailState extends State<OrderDetail> {
               const SizedBox(height: 12),
               GlassCard(color: context.pal.notice.withValues(alpha: 0.08), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [Icon(Icons.warning_amber_rounded, color: context.pal.notice), const SizedBox(width: 8), Text(context.L('نفس صورة السند استُخدمت في طلبات أخرى', 'Same receipt image used in other orders'), style: TextStyle(fontWeight: FontWeight.w800, color: context.pal.notice))]),
-                for (final d in dups) Text('#${d['number']} • ${d['name'] ?? ''} • ${d['status']}'),
+                for (final d in dups) Text('#${d['number']} • ${context.st.ar ? StatusChip.info(d['status'] as String).$1 : StatusChip.info(d['status'] as String).$2}'),
               ])),
             ],
             const SizedBox(height: 12),
@@ -136,22 +139,17 @@ class _OrderDetailState extends State<OrderDetail> {
               }),
               const SizedBox(height: 10),
               Row(children: [
-                Expanded(child: SoftButton(label: context.L('طلب إعادة رفع', 'Ask re-upload'), leading: const Icon(Icons.refresh_rounded), onPressed: _busy ? null : () async {
-                  final note = await askText(context, title: context.L('سبب إعادة الرفع', 'Why re-upload?'), hint: context.L('مثال: الصورة غير واضحة', 'e.g. image is unclear'));
+                Expanded(child: SoftButton(label: context.L('سند آخر', 'Another receipt'), leading: const Icon(Icons.refresh_rounded), onPressed: _busy ? null : () async {
+                  final note = await askChoice<String>(context, title: context.L('طلب سند آخر', 'Ask for another receipt'), confirm: context.L('إرسال للطالب', 'Send'), initial: 'صورة السند غير واضحة', options: {'صورة السند غير واضحة': context.L('الصورة غير واضحة', 'Unclear picture'), 'هذه ليست صورة سند': context.L('ليست صورة سند', 'Not a receipt'), 'السند غير مكتمل': context.L('السند غير مكتمل', 'Incomplete')});
                   if (note != null && context.mounted) _act(() => _api.post('/api/v1/admin/orders/${widget.id}/reupload', {'note': note}), context.L('أُرسل الطلب للطالب', 'Sent to student'));
                 })),
                 const SizedBox(width: 10),
                 Expanded(child: SoftButton(label: context.L('رفض', 'Reject'), foreground: context.cs.primary, leading: Icon(Icons.close_rounded, color: context.cs.primary), onPressed: _busy ? null : () async {
-                  final reason = await askText(context, title: context.L('سبب الرفض', 'Rejection reason'));
+                  final reason = await askChoice<String>(context, title: context.L('رفض عملية الدفع', 'Reject the payment'), message: context.L('يصل الطالب إشعار، ويعود له زر الاشتراك.', 'The student is notified and can subscribe again.'), confirm: context.L('رفض', 'Reject'), initial: 'لم نتمكن من تأكيد عملية الدفع', options: {'لم نتمكن من تأكيد عملية الدفع': context.L('لم يتأكد الدفع', 'Not confirmed'), 'المبلغ غير مطابق': context.L('المبلغ غير مطابق', 'Wrong amount'), 'السند مستخدم من قبل': context.L('سند مستخدم', 'Used receipt')});
                   if (reason != null && context.mounted) _act(() => _api.post('/api/v1/admin/orders/${widget.id}/reject', {'reason': reason}), context.L('تم الرفض', 'Rejected'));
                 })),
               ]),
             ],
-            const SizedBox(height: 16),
-            GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(context.L('السجل', 'History'), style: context.tt.titleMedium),
-              for (final h in ((o['history'] as List?) ?? const []).cast<Map>()) Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text('${date(h['at'] as int, ar: true, time: true)} • ${h['action']}', style: TextStyle(color: context.pal.muted, fontSize: 13))),
-            ])),
           ]);
         },
       ),
@@ -160,13 +158,14 @@ class _OrderDetailState extends State<OrderDetail> {
 }
 
 class RequestsScreen extends StatelessWidget {
-  const RequestsScreen({super.key});
+  const RequestsScreen({super.key, this.initialTab = 0});
+  final int initialTab;
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 2, initialIndex: initialTab,
       child: AdminPage(
-        title: context.L('الطلبات الخاصة', 'Requests'),
+        title: context.L('طلبات الأجهزة والأسماء', 'Device & name requests'),
         body: Column(children: [
           TabBar(indicatorColor: context.cs.primary, labelColor: context.cs.primary, tabs: [Tab(text: context.L('تغيير الجهاز', 'Device change')), Tab(text: context.L('تصحيح الاسم', 'Name correction'))]),
           Expanded(child: TabBarView(children: [
@@ -181,8 +180,8 @@ class RequestsScreen extends StatelessWidget {
                   Row2(context.L('السبب', 'Reason'), '${r['reason']}'),
                   Row2(context.L('التاريخ', 'Date'), date(r['createdAt'] as int, ar: true, time: true)),
                   if (r['status'] == 'pending') Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                    TextButton(onPressed: () async { final n = await askText(context, title: context.L('سبب الرفض', 'Reason'), required: false); if (n == null) return; try { await _api.post('/api/v1/admin/requests/devices/${r['id']}', {'approve': false, 'note': n}); reload(); AdminState.I.refreshBadges(); } catch (e) { if (context.mounted) showErr(context, e); } }, child: Text(context.L('رفض', 'Reject'))),
-                    FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(0, 42)), onPressed: () async { try { await _api.post('/api/v1/admin/requests/devices/${r['id']}', {'approve': true}); Sounds.play(Tone.success, volume: 0.4); reload(); AdminState.I.refreshBadges(); } catch (e) { if (context.mounted) showErr(context, e); } }, child: Text(context.L('موافقة ونقل الحساب', 'Approve & move'))),
+                    TextButton(onPressed: () async { try { await _api.post('/api/v1/admin/requests/devices/${r['id']}', {'approve': false}); reload(); AdminState.I.refreshBadges(); } catch (e) { if (context.mounted) showErr(context, e); } }, child: Text(context.L('رفض', 'Reject'))),
+                    FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(0, 42)), onPressed: () async { try { await _api.post('/api/v1/admin/requests/devices/${r['id']}', {'approve': true}); Sounds.play(Tone.success, volume: 0.4); reload(); AdminState.I.refreshBadges(); } catch (e) { if (context.mounted) showErr(context, e); } }, child: Text(context.L('موافقة', 'Approve'))),
                   ]),
                 ]))),
               ]),
@@ -196,8 +195,8 @@ class RequestsScreen extends StatelessWidget {
                   Row2(context.L('الاسم المطلوب', 'Requested'), '${r['newName']}'),
                   if (r['reason'] != null) Row2(context.L('السبب', 'Reason'), '${r['reason']}'),
                   if (r['status'] == 'pending') Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                    TextButton(onPressed: () async { final n = await askText(context, title: context.L('سبب الرفض', 'Reason'), required: false); if (n == null) return; try { await _api.post('/api/v1/admin/requests/names/${r['id']}', {'approve': false, 'note': n}); reload(); } catch (e) { if (context.mounted) showErr(context, e); } }, child: Text(context.L('رفض', 'Reject'))),
-                    FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(0, 42)), onPressed: () async { try { await _api.post('/api/v1/admin/requests/names/${r['id']}', {'approve': true}); reload(); } catch (e) { if (context.mounted) showErr(context, e); } }, child: Text(context.L('اعتماد وإعادة إصدار الشهادات', 'Approve & reissue'))),
+                    TextButton(onPressed: () async { try { await _api.post('/api/v1/admin/requests/names/${r['id']}', {'approve': false}); reload(); } catch (e) { if (context.mounted) showErr(context, e); } }, child: Text(context.L('رفض', 'Reject'))),
+                    FilledButton(style: FilledButton.styleFrom(minimumSize: const Size(0, 42)), onPressed: () async { try { await _api.post('/api/v1/admin/requests/names/${r['id']}', {'approve': true}); reload(); } catch (e) { if (context.mounted) showErr(context, e); } }, child: Text(context.L('موافقة', 'Approve'))),
                   ]),
                 ]))),
               ]),

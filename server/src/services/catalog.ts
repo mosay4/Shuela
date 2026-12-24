@@ -8,7 +8,7 @@ import { parse } from './audit.ts';
 import { publishedConfig, rules, loadCatalog } from './config.ts';
 import { subscriptionState, subscriptionsForUser, DAY } from './entitlement.ts';
 import { examState } from './exam.ts';
-import { farouqPhoto } from './farouq.ts';
+import { farouqPhoto, farouqPopup } from './farouq.ts';
 import { serveFile } from './files.ts';
 
 export async function catalogRev(deps: Deps) {
@@ -63,7 +63,7 @@ export async function catalog(c: Ctx) {
     const summaries = [];
     for (const co of courses) summaries.push(await courseSummary(c.deps, co));
     const body = {
-      configVersion: cfg.version, config: cfg.doc, rules: r, farouqPhoto: await farouqPhoto(c.deps),
+      configVersion: cfg.version, config: cfg.doc, rules: r, farouqPhoto: await farouqPhoto(c.deps), farouqPopup: await farouqPopup(c.deps),
       categories: cats.map((x) => ({ id: x.id, name: { ar: x.name_ar, en: x.name_en } })),
       courses: summaries,
       banners: banners.map((b) => ({ id: b.id, image: b.image_file, title: b.title, target: b.target, durationMs: b.duration_ms, aspect: b.aspect })),
@@ -81,8 +81,12 @@ export async function meHome(c: Ctx) {
   const uid = c.user!.id;
   const u = await c.deps.db.get<any>('SELECT * FROM users WHERE id = ?', [uid]);
   const subs = await subscriptionsForUser(c.deps, uid);
-  const pending = await c.deps.db.all<any>("SELECT id, course_id AS courseId, status, number FROM orders WHERE user_id = ? AND status IN ('awaiting_receipt','pending_review','reupload_requested','rejected') AND updated_at > ? ORDER BY updated_at DESC",
+  const pending = await c.deps.db.all<any>("SELECT id, course_id AS courseId, status, number FROM orders WHERE user_id = ? AND status IN ('awaiting_receipt','pending_review','reupload_requested') AND updated_at > ? ORDER BY updated_at DESC",
     [uid, c.deps.clock.now() - 30 * DAY]);
+  // A refused payment: shown on the home page while it is the last word on that course.
+  const rejected = await c.deps.db.all<any>(`SELECT o.id, o.course_id AS courseId, o.number, o.decision_reason AS reason, o.updated_at AS at FROM orders o WHERE o.user_id = ? AND o.status = 'rejected' AND o.updated_at > ?
+    AND NOT EXISTS (SELECT 1 FROM orders x WHERE x.user_id = o.user_id AND x.course_id = o.course_id AND x.number > o.number AND x.status != 'cancelled')
+    AND NOT EXISTS (SELECT 1 FROM subscriptions s WHERE s.user_id = o.user_id AND s.course_id = o.course_id AND s.updated_at > o.updated_at) ORDER BY o.updated_at DESC`, [uid, c.deps.clock.now() - 14 * DAY]);
   const last = await c.deps.db.all<any>('SELECT course_id AS courseId, lesson_id AS lessonId, position, updated_at AS updatedAt FROM last_watch WHERE user_id = ? ORDER BY updated_at DESC', [uid]);
   const fills: Record<string, number> = {};
   const thr = (await rules(c.deps))['completion.thresholdPct'] / 100;
@@ -102,8 +106,13 @@ export async function meHome(c: Ctx) {
       profileIncomplete: !u.whatsapp || !nameComplete(u.full_name),
     },
     subscriptions: subs.map((s) => ({ ...s, fill: fills[s.courseId] ?? 0, policy: undefined })),
-    orders: pending, lastWatch: last, unreadNotifications: unread?.n ?? 0, unreadSupport: support?.n ?? 0, serverTime: c.deps.clock.now(),
+    orders: pending, rejected, lastWatch: last, unreadNotifications: unread?.n ?? 0, unreadSupport: support?.n ?? 0, serverTime: c.deps.clock.now(),
   };
+}
+
+async function ratingBreakdown(deps: Deps, courseId: string) {
+  const rows = await deps.db.all<any>("SELECT stars, COUNT(*) n FROM reviews WHERE course_id = ? AND status = 'visible' GROUP BY stars", [courseId]);
+  return [5, 4, 3, 2, 1].map((s) => ({ stars: s, count: rows.find((r) => r.stars === s)?.n ?? 0 }));
 }
 
 async function sectionsWithLessons(deps: Deps, courseId: string, includeHidden = false) {
@@ -136,6 +145,7 @@ export async function courseDetail(c: Ctx, id: string, allowDraft = false) {
       id: s.id, title: { ar: s.title_ar, en: s.title_en },
       lessons: lessons.map((l) => ({ id: l.id, title: { ar: l.title_ar, en: l.title_en }, short: { ar: l.short_ar, en: l.short_en }, thumb: l.thumb_file, durationSec: l.duration_sec })),
     })),
+    ratingBreakdown: await ratingBreakdown(c.deps, id),
     reviews: reviews.map((x) => ({ ...x, name: x.name.split(' ')[0] })), personal,
   };
 }
@@ -160,7 +170,7 @@ export async function learn(c: Ctx, courseId: string) {
     const need = l.duration_sec * thr;
     return {
       id: l.id, title: { ar: l.title_ar, en: l.title_en }, short: { ar: l.short_ar, en: l.short_en }, description: { ar: l.description_ar, en: l.description_en },
-      durationSec: l.duration_sec, thumb: l.thumb_file, hasVideo: l.video_kind !== 'none',
+      durationSec: l.duration_sec, thumb: l.thumb_file, hasVideo: l.video_kind !== 'none', videoVersion: l.video_version,
       fill: need > 0 ? Math.min(1, watched / need) : 0, done: !!(valid && (p.completed_at || (need > 0 && watched >= need))),
       position: valid ? p.last_position : 0, saved: saved.has(l.id),
       attachments: atts.filter((a) => a.lesson_id === l.id).map((a) => ({ id: a.id, title: a.title, download: !!a.allow_download, mime: a.mime, size: a.size })),
@@ -171,6 +181,7 @@ export async function learn(c: Ctx, courseId: string) {
     entitlement: { state: st.state, startsAt: st.sub.starts_at, endsAt: st.sub.ends_at, serverTime: c.deps.clock.now() },
     sections: tree.map(({ s, lessons }) => ({ id: s.id, title: { ar: s.title_ar, en: s.title_en }, lessons: lessons.map(lessonView) })),
     exam: await examState(c.deps, uid, courseId),
+    myReview: (await c.deps.db.get<any>('SELECT stars, body, reply FROM reviews WHERE course_id = ? AND user_id = ?', [courseId, uid])) ?? null,
     lastWatch: last ?? null,
   };
 }
@@ -194,6 +205,23 @@ export async function play(c: Ctx, lessonId: string) {
     url = `${c.deps.cfg.publicBaseUrl}/api/v1/stream/${tok}`;
   } else url = l.video_ref;
   return { url, expiresAt: exp, watermark: c.user!.publicId, resumeAt: p && p.video_version === l.video_version ? p.last_position : 0, durationSec: l.duration_sec, videoVersion: l.video_version };
+}
+
+const DOWNLOAD_TTL = 12 * 3_600_000;
+
+/** Link used by the app to keep a lesson inside its private folder. It outlives a slow download. */
+export async function download(c: Ctx, lessonId: string) {
+  const l = await c.deps.db.get<any>('SELECT * FROM lessons WHERE id = ? AND deleted_at IS NULL', [lessonId]);
+  if (!l) throw notFound('lesson_not_found');
+  const st = await subscriptionState(c.deps, c.user!.id, l.course_id);
+  if (st.state !== 'active') throw forbidden('subscription_inactive', 'اشترك للوصول إلى الدروس');
+  if (l.video_kind === 'none') throw notFound('no_video', 'لم يُرفع فيديو هذا الدرس بعد');
+  const base = { version: `${l.video_ref}`, videoVersion: l.video_version, endsAt: st.sub.ends_at, watermark: c.user!.publicId, durationSec: l.duration_sec };
+  if (l.video_kind !== 'file') return { ...base, url: l.video_ref, size: null, mime: null };
+  const f = await c.deps.db.get<any>('SELECT size, mime FROM files WHERE id = ?', [l.video_ref]);
+  if (!f) throw notFound('no_video', 'لم يُرفع فيديو هذا الدرس بعد');
+  const tok = makeSignedToken(c.deps.cfg.mediaSecret, { t: 'v', f: l.video_ref, u: c.user!.id, l: lessonId, exp: Math.min(c.deps.clock.now() + DOWNLOAD_TTL, st.sub.ends_at) });
+  return { ...base, url: `${c.deps.cfg.publicBaseUrl}/api/v1/stream/${tok}`, size: f.size, mime: f.mime };
 }
 
 export async function stream(c: Ctx, token: string) {

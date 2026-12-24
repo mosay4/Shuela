@@ -81,7 +81,7 @@ test('17 correct fails, result hidden until exactly 24h (even via verify), then 
   void a;
 });
 
-test('18 correct passes; certificate appears only at publication; QR verify hidden before, valid after, revoked later', async () => {
+test('18 correct passes; the result comes at 24h and the certificate 3 days later; QR verify hidden before, valid after, revoked later', async () => {
   const w = await world();
   const { s, co, a } = await ready(w);
   await watchAll(w, s.token, co.lessons);
@@ -91,6 +91,14 @@ test('18 correct passes; certificate appears only at publication; QR verify hidd
   assert.equal((await w.db.get<any>('SELECT COUNT(*) n FROM certificates'))!.n, 0);
   w.clock.advance(24 * HOUR);
   await w.app.tick();
+  await w.app.tick();
+  const st = (await call(w, 'GET', `/api/v1/exam/${co.id}`, { token: s.token })).json;
+  assert.deepEqual([st.state, st.certificateCode], ['passed', null]);
+  assert.equal(JSON.stringify(st).includes('due'), false, 'no timing for the student');
+  w.clock.advance(3 * DAY - 1000);
+  await w.app.tick();
+  assert.equal((await call(w, 'GET', '/api/v1/certificates', { token: s.token })).json.items.length, 0);
+  w.clock.advance(1000);
   await w.app.tick();
   await w.db.run("UPDATE jobs SET status = 'pending', locked_until = NULL"); // simulate a job re-run after a crash
   await w.app.tick();
@@ -109,7 +117,7 @@ test('18 correct passes; certificate appears only at publication; QR verify hidd
   assert.equal((await call(w, 'PATCH', '/api/v1/me', { token: s.token, body: { fullName: 'اسم جديد كامل رباعي هنا' } })).json.error.code, 'name_locked');
 });
 
-test('submitted 2h before expiry → result and certificate still published at 24h; lessons stay locked', async () => {
+test('submitted 2h before expiry → result still published at 24h, certificate 3 days later; lessons stay locked', async () => {
   const w = await world();
   const { s, co } = await ready(w);
   await watchAll(w, s.token, co.lessons);
@@ -121,7 +129,8 @@ test('submitted 2h before expiry → result and certificate still published at 2
   await w.app.tick();
   const res = await call(w, 'GET', `/api/v1/attempts/${at.json.id}/result`, { token: s.token });
   assert.deepEqual([res.json.published, res.json.passed], [true, true]);
-  assert.ok(res.json.certificateCode);
+  w.clock.advance(3 * DAY); await w.app.tick();
+  assert.ok((await call(w, 'GET', `/api/v1/attempts/${at.json.id}/result`, { token: s.token })).json.certificateCode);
   assert.equal((await call(w, 'POST', `/api/v1/lessons/${co.lessons[0]}/play`, { token: s.token })).status, 403);
 });
 
@@ -138,7 +147,7 @@ test('two failures close the exam; renewal grants two new attempts without re-wa
   const st = await call(w, 'GET', `/api/v1/exam/${co.id}`, { token: s.token });
   assert.equal(st.json.state, 'failed_final');
   const last = await call(w, 'GET', `/api/v1/attempts/${st.json.attemptId}/result`, { token: s.token });
-  assert.deepEqual([last.json.finalFail, last.json.review], [true, null]);
+  assert.deepEqual([last.json.finalFail, last.json.canRetake, last.json.review.length], [true, false, 25]);
   w.clock.advance(40 * DAY);
   await subscribe(w, s, a, co.id, m);
   assert.equal((await call(w, 'GET', `/api/v1/exam/${co.id}`, { token: s.token })).json.state, 'ready');
@@ -217,8 +226,8 @@ test('the administration sees the graded exam at once and can send it now; the s
   assert.equal((await call(w, 'POST', `/api/v1/admin/exams/${at.json.id}/release`, { token: a })).json.alreadySent, true);
   const res = await call(w, 'GET', `/api/v1/attempts/${at.json.id}/result`, { token: s.token });
   assert.equal(res.json.published, true);
-  assert.ok(res.json.certificateCode);
-  w.clock.advance(25 * HOUR); await w.app.tick(); // the automatic job finds nothing left to do
+  assert.equal(res.json.review.length, 25);
+  w.clock.advance(3 * DAY); await w.app.tick(); // the automatic job finds nothing left to do
   assert.equal((await w.db.all('SELECT 1 FROM certificates')).length, 1);
   assert.equal((await call(w, 'GET', '/api/v1/notifications', { token: s.token })).json.items.filter((n: any) => n.kind === 'result').length, 1);
   assert.equal((await call(w, 'GET', '/api/v1/admin/exams?status=sent', { token: a })).json.length, 1);

@@ -2,6 +2,7 @@ import type { Db } from './db/db.ts';
 import type { Storage } from './lib/storage.ts';
 import type { MailAdapter } from './services/mail.ts';
 import type { AiProviderFactory } from './services/ai.ts';
+import type { PushSender } from './services/push.ts';
 
 export interface Clock { now(): number }
 export const systemClock: Clock = { now: () => Date.now() };
@@ -19,6 +20,8 @@ export interface ServerConfig {
   env: 'dev' | 'test' | 'prod';
   publicBaseUrl: string;          // used in QR verification links
   mediaSecret: string;            // HMAC for short-lived media URLs
+  certBaseUrl: string;            // public certificate page the QR opens
+  certKeyPem: string;             // P-256 private key that signs certificate links
   uploadMaxImage: number;
   uploadMaxVideo: number;
   uploadMaxFile: number;
@@ -31,6 +34,7 @@ export interface Deps {
   storage: Storage;
   mail: MailAdapter;
   ai: AiProviderFactory;
+  push?: PushSender;
   cfg: ServerConfig;
 }
 

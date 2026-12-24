@@ -1,9 +1,9 @@
 // Admin building blocks: page scaffold, KPI tiles, lightweight charts, generic loader, form sheets
 // built from field specs, image upload field, reason prompts and status chips.
 import 'dart:math' as math;
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shuela_ui/shuela_ui.dart';
 import '../core/state.dart';
 
@@ -198,7 +198,7 @@ class StatusChip extends StatelessWidget {
 enum FieldKind { text, multiline, number, money, toggle, select, image, date, password, list }
 
 class FieldSpec {
-  const FieldSpec(this.key, this.label, {this.kind = FieldKind.text, this.options = const {}, this.required = false, this.hint, this.uploadKind = 'cover', this.ltr = false});
+  const FieldSpec(this.key, this.label, {this.kind = FieldKind.text, this.options = const {}, this.required = false, this.hint, this.uploadKind = 'cover', this.ltr = false, this.choices = const {}, this.more = false});
   final String key;
   final String label;
   final FieldKind kind;
@@ -207,6 +207,10 @@ class FieldSpec {
   final String? hint;
   final String uploadKind;
   final bool ltr;
+  /// number: ready answers (value → label), plus one's own number. An empty value means «not set».
+  final Map<int?, String> choices;
+  /// Rarely needed: folded under «خيارات إضافية».
+  final bool more;
 }
 
 /// Generic form sheet. `initial` values are edited in place; `onSave` receives the result map.
@@ -229,7 +233,7 @@ class _FormSheet extends StatefulWidget {
 
 class _FormSheetState extends State<_FormSheet> {
   final _ctl = <String, TextEditingController>{};
-  bool _busy = false;
+  bool _busy = false, _more = false;
 
   TextEditingController _c(FieldSpec f) => _ctl[f.key] ??= TextEditingController(text: switch (f.kind) {
         FieldKind.money => widget.values[f.key] == null ? '' : ((widget.values[f.key] as num) / 100).toStringAsFixed(((widget.values[f.key] as num) % 100) == 0 ? 0 : 2),
@@ -273,7 +277,9 @@ class _FormSheetState extends State<_FormSheet> {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(widget.title, style: context.tt.titleLarge, textAlign: TextAlign.center),
           const SizedBox(height: 16),
-          for (final f in widget.fields) Padding(padding: const EdgeInsets.only(bottom: 12), child: _field(f)),
+          for (final f in widget.fields) if (!f.more) Padding(padding: const EdgeInsets.only(bottom: 14), child: _field(f)),
+          if (widget.fields.any((f) => f.more)) TextButton.icon(onPressed: () => setState(() => _more = !_more), icon: Icon(_more ? Icons.expand_less_rounded : Icons.expand_more_rounded), label: Text(context.L('خيارات إضافية', 'More options'))),
+          if (_more) for (final f in widget.fields) if (f.more) Padding(padding: const EdgeInsets.only(bottom: 14), child: _field(f)),
           const SizedBox(height: 6),
           PrimaryButton(label: widget.saveLabel ?? context.L('حفظ', 'Save'), loading: _busy, onPressed: _save),
         ]),
@@ -285,6 +291,10 @@ class _FormSheetState extends State<_FormSheet> {
     switch (f.kind) {
       case FieldKind.toggle:
         return SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(f.label, style: context.tt.titleSmall), value: widget.values[f.key] == true || widget.values[f.key] == 1, onChanged: (x) => setState(() => widget.values[f.key] = x));
+      case FieldKind.select when f.options.length <= 6:
+        return ChoiceRow<String>(label: f.label, options: f.options, value: widget.values[f.key] as String?, onChanged: (x) => setState(() => widget.values[f.key] = x));
+      case FieldKind.number when f.choices.isNotEmpty:
+        return NumberChoice(label: f.label, choices: f.choices, value: widget.values[f.key] as int?, onChanged: (x) => setState(() => widget.values[f.key] = x));
       case FieldKind.select:
         return DropdownButtonFormField<String>(
           initialValue: f.options.containsKey(widget.values[f.key]) ? widget.values[f.key] as String : null,
@@ -323,7 +333,16 @@ class _FormSheetState extends State<_FormSheet> {
   }
 }
 
-/// Picks an image, uploads it to /admin/uploads/:kind and returns the stored file id.
+/// Picks a picture and uploads it. The phone shrinks it first (a 12 MB photo leaves as ~300 KB), so it
+/// goes up in a moment and opens quickly for students. Null = nothing chosen.
+Future<String?> pickAndUpload(String kind) async {
+  final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1600, maxHeight: 1600, imageQuality: 84, requestFullMetadata: false);
+  if (f == null) return null;
+  final r = await AdminState.I.api.upload('/api/v1/admin/uploads/$kind', await f.readAsBytes(), f.name);
+  return r['fileId'] as String;
+}
+
+/// A picture chosen with one tap.
 class ImageField extends StatefulWidget {
   const ImageField({super.key, required this.label, required this.fileId, required this.kind, required this.onChanged});
   final String label;
@@ -337,12 +356,10 @@ class ImageField extends StatefulWidget {
 class _ImageFieldState extends State<ImageField> {
   bool _busy = false;
   Future<void> _pick() async {
-    final f = await FilePicker.pickFile(type: FileType.image);
-    if (f == null) return;
     setState(() => _busy = true);
     try {
-      final r = await AdminState.I.api.upload('/api/v1/admin/uploads/${widget.kind}', await f.readAsBytes(), f.name);
-      widget.onChanged(r['fileId'] as String);
+      final id = await pickAndUpload(widget.kind);
+      if (id != null) widget.onChanged(id);
     } catch (e) {
       if (mounted) showErr(context, e);
     } finally { if (mounted) setState(() => _busy = false); }
@@ -360,23 +377,25 @@ class _ImageFieldState extends State<ImageField> {
       const SizedBox(width: 12),
       Expanded(child: Text(widget.label, style: context.tt.titleSmall)),
       if (widget.fileId != null) IconButton(onPressed: () => widget.onChanged(null), icon: const Icon(Icons.close_rounded)),
-      SizedBox(width: 110, child: SoftButton(label: _busy ? '…' : context.L('اختيار', 'Choose'), height: 44, onPressed: _busy ? null : _pick)),
+      _busy ? const SizedBox(width: 60, child: Center(child: LoadingDots())) : SizedBox(width: 110, child: SoftButton(label: context.L('اختيار', 'Choose'), height: 44, onPressed: _pick)),
     ]);
   }
 }
 
-/// Asks for a (required or optional) reason text.
-Future<String?> askText(BuildContext context, {required String title, String? hint, bool required = true, String? initial, String? confirm}) async {
+/// Asks for one line or paragraph.
+Future<String?> askText(BuildContext context, {required String title, String? hint, bool required = true, String? initial, String? confirm, bool number = false}) async {
   final c = TextEditingController(text: initial);
   return showGlassSheet<String>(context, builder: (ctx) => Padding(
     padding: const EdgeInsets.fromLTRB(22, 14, 22, 22),
     child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(title, style: ctx.tt.titleLarge, textAlign: TextAlign.center),
       const SizedBox(height: 14),
-      ShuelaField(controller: c, hint: hint ?? '', maxLines: 4),
+      number
+          ? TextField(controller: c, autofocus: true, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly], textAlign: TextAlign.center, decoration: InputDecoration(hintText: hint))
+          : ShuelaField(controller: c, hint: hint ?? '', maxLines: 4),
       const SizedBox(height: 14),
       PrimaryButton(label: confirm ?? ctx.L('تأكيد', 'Confirm'), onPressed: () {
-        if (required && c.text.trim().isEmpty) { showToast(ctx, ctx.L('اكتب السبب', 'Enter a reason')); return; }
+        if (required && c.text.trim().isEmpty) { showToast(ctx, ctx.L('الحقل فارغ', 'Nothing written')); return; }
         Navigator.pop(ctx, c.text.trim());
       }),
     ]),
@@ -427,4 +446,130 @@ class TileGrid extends StatelessWidget {
         final w = (c.maxWidth - (n - 1) * 12) / n;
         return Wrap(spacing: 12, runSpacing: 12, children: [for (final ch in children) SizedBox(width: w, child: ch)]);
       });
+}
+
+/// Pick one of a few answers: rounded chips under a label.
+class ChoiceRow<T> extends StatelessWidget {
+  const ChoiceRow({super.key, this.label, required this.options, required this.value, required this.onChanged, this.trailing});
+  final String? label;
+  final Map<T, String> options;
+  final T? value;
+  final ValueChanged<T> onChanged;
+  final Widget? trailing;
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (label != null) ...[Text(label!, style: context.tt.titleSmall), const SizedBox(height: 8)],
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final e in options.entries) ChoicePill(label: e.value, on: e.key == value, onTap: () => onChanged(e.key)),
+          ?trailing,
+        ]),
+      ]);
+}
+
+class ChoicePill extends StatelessWidget {
+  const ChoicePill({super.key, required this.label, required this.on, required this.onTap});
+  final String label;
+  final bool on;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Pressable(
+        onTap: () { HapticFeedback.selectionClick(); onTap(); },
+        radius: 20, glow: false,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+          decoration: BoxDecoration(color: on ? context.cs.primary : context.pal.field, borderRadius: BorderRadius.circular(20), border: Border.all(color: on ? context.cs.primary : context.pal.border)),
+          child: Text(label, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, height: 1.3, color: on ? Colors.white : context.cs.onSurface)),
+        ),
+      );
+}
+
+/// Ready numbers, and «أخرى» for any other one.
+class NumberChoice extends StatelessWidget {
+  const NumberChoice({super.key, required this.label, required this.choices, required this.value, required this.onChanged});
+  final String label;
+  final Map<int?, String> choices;
+  final int? value;
+  final ValueChanged<int?> onChanged;
+  @override
+  Widget build(BuildContext context) {
+    final own = value != null && !choices.containsKey(value);
+    return ChoiceRow<int?>(
+      label: label, options: choices, value: own ? -1 : value, onChanged: onChanged,
+      trailing: ChoicePill(label: own ? '$value' : context.L('أخرى', 'Other'), on: own, onTap: () async {
+        final t = await askText(context, title: label, required: false, initial: own ? '$value' : null, number: true);
+        final n = int.tryParse(t ?? '');
+        if (n != null) onChanged(n);
+      }),
+    );
+  }
+}
+
+/// One question, a few ready answers; returns the chosen one.
+Future<T?> askChoice<T>(BuildContext context, {required String title, String? message, required Map<T, String> options, required T initial, required String confirm}) {
+  var v = initial;
+  return showGlassSheet<T>(context, builder: (ctx) => StatefulBuilder(builder: (ctx, set) => Padding(
+    padding: const EdgeInsets.fromLTRB(22, 14, 22, 22),
+    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(title, style: ctx.tt.titleLarge, textAlign: TextAlign.center),
+      if (message != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(message, textAlign: TextAlign.center, style: TextStyle(color: ctx.pal.muted))),
+      const SizedBox(height: 18),
+      Center(child: ChoiceRow<T>(options: options, value: v, onChanged: (x) => set(() => v = x))),
+      const SizedBox(height: 20),
+      PrimaryButton(label: confirm, onPressed: () => Navigator.pop(ctx, v)),
+    ]),
+  )));
+}
+
+/// A section with a few parts, one tab each; a tab may carry a count.
+class TabsPage extends StatelessWidget {
+  const TabsPage({super.key, required this.title, required this.tabs, this.actions, this.initial = 0});
+  final String title;
+  final List<(String, Widget, int)> tabs;
+  final List<Widget>? actions;
+  final int initial;
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+        length: tabs.length, initialIndex: initial,
+        child: AdminPage(title: title, actions: actions, body: Column(children: [
+          TabBar(indicatorColor: context.cs.primary, labelColor: context.cs.primary, dividerColor: Colors.transparent, labelPadding: const EdgeInsets.symmetric(horizontal: 6), tabs: [
+            for (final t in tabs) Tab(child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: FitText(t.$1, style: const TextStyle(fontWeight: FontWeight.w700))),
+              if (t.$3 > 0) ...[const SizedBox(width: 6), Badge(label: Text('${t.$3}'), backgroundColor: context.cs.primary)],
+            ])),
+          ]),
+          Expanded(child: TabBarView(children: [for (final t in tabs) t.$2])),
+        ])),
+      );
+}
+
+Widget emptyList(String message) => ListView(children: [const SizedBox(height: 60), StateView(kind: StateKind.empty, message: message)]);
+
+/// A tappable settings line: icon, title, an optional short state, and an arrow.
+class NavRow extends StatelessWidget {
+  const NavRow({super.key, required this.icon, required this.title, this.sub, this.onTap, this.trailing, this.color});
+  final IconData icon;
+  final String title;
+  final String? sub;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+  final Color? color;
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? context.cs.primary;
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      child: Row(children: [
+        Container(width: 38, height: 38, decoration: BoxDecoration(color: c.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)), child: Icon(icon, size: 21, color: c)),
+        const SizedBox(width: 12),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          FitText(title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: color)),
+          if (sub != null) Text(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.pal.muted, fontSize: 12.5)),
+        ])),
+        const SizedBox(width: 6),
+        trailing ?? Icon(Icons.chevron_right_rounded, color: context.pal.muted),
+      ]),
+    );
+    return onTap == null ? row : Pressable(glow: false, onTap: onTap, child: row);
+  }
 }

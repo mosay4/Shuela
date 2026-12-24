@@ -1,21 +1,20 @@
 // Admin management of the learning catalog. Soft deletes protect history; every write is audited
 // and bumps the catalog revision so students' cached catalogs refresh.
-import { createWriteStream, mkdirSync, statSync, renameSync, rmSync, openSync, readSync, closeSync } from 'node:fs';
+import { createWriteStream, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { createHash } from 'node:crypto';
 import type { Ctx } from '../context.ts';
 import type { Stmt } from '../db/db.ts';
 import { bad, notFound } from '../lib/http.ts';
 import { newId } from '../lib/crypto.ts';
-import { sniffMime } from '../lib/storage.ts';
 import * as v from '../lib/validate.ts';
 import { audit, auditStmt, parse } from './audit.ts';
-import { bumpCatalog, courseDetail } from './catalog.ts';
+import { bumpCatalog, courseDetail, courseSummary } from './catalog.ts';
 import { saveUpload } from './files.ts';
 import { indexLesson } from './farouq.ts';
 import { notifyUser } from './notify.ts';
+import { attachVideo } from './uploads.ts';
 
 const now = (c: Ctx) => c.deps.clock.now();
 const bilingual = (b: any, k: string, max = 200, optionalEn = true) => ({ ar: v.str(b[`${k}Ar`], `${k}Ar`, { max }), en: optionalEn ? (v.optStr(b[`${k}En`], `${k}En`, max) ?? '') : v.str(b[`${k}En`], `${k}En`, { max }) });
@@ -90,7 +89,7 @@ export async function getCourse(c: Ctx, id: string) {
   const sections = await c.deps.db.all<any>('SELECT id, title_ar AS titleAr, title_en AS titleEn, sort, deleted_at AS deletedAt FROM sections WHERE course_id = ? ORDER BY sort, created_at', [id]);
   const lessons = await c.deps.db.all<any>(`SELECT id, section_id AS sectionId, title_ar AS titleAr, title_en AS titleEn, description_ar AS descriptionAr, description_en AS descriptionEn,
      duration_sec AS durationSec, thumb_file AS thumb, video_kind AS videoKind, video_ref AS videoRef, video_version AS videoVersion, is_required AS isRequired, sort, deleted_at AS deletedAt,
-     short_ar AS shortAr, short_en AS shortEn, transcript, length(transcript) AS transcriptChars,
+     short_ar AS shortAr, short_en AS shortEn, transcript, length(transcript) AS transcriptChars, analysis_status AS analysis, analysis_note AS analysisNote, length(auto_transcript) AS learnedChars,
      (SELECT COUNT(*) FROM progress p WHERE p.lesson_id = lessons.id) AS learners
      FROM lessons WHERE course_id = ? ORDER BY sort, created_at`, [id]);
   const atts = await c.deps.db.all<any>('SELECT a.id, a.lesson_id AS lessonId, a.title, a.allow_download AS allowDownload, a.deleted_at AS deletedAt, f.mime, f.size FROM attachments a JOIN files f ON f.id = a.file_id WHERE a.lesson_id IN (SELECT id FROM lessons WHERE course_id = ?) ORDER BY a.sort', [id]);
@@ -99,7 +98,7 @@ export async function getCourse(c: Ctx, id: string) {
     id: co.id, titleAr: co.title_ar, titleEn: co.title_en, summaryAr: co.summary_ar, summaryEn: co.summary_en, cardAr: co.card_ar, cardEn: co.card_en, displayCurrency: co.display_currency, outcomes: parse(co.outcomes, []), features: parse(co.features, []),
     level: co.level, cover: co.cover_file, icon: co.icon, status: co.status, publishAt: co.publish_at, categoryId: co.category_id, instructorId: co.instructor_id,
     durationDays: co.duration_days, deletedAt: co.deleted_at, prices, sections: sections.map((s) => ({ ...s, lessons: lessons.filter((l) => l.sectionId === s.id).map((l) => ({ ...l, attachments: atts.filter((a) => a.lessonId === l.id) })) })),
-    beneficiaryAdjustments: adj,
+    beneficiaryAdjustments: adj, beneficiaries: (await courseSummary(c.deps, co)).beneficiaries,
   };
 }
 
@@ -233,22 +232,16 @@ export async function videoImpact(c: Ctx, lessonId: string) {
   return { learners: r.learners ?? 0, completed: r.completed ?? 0 };
 }
 
-/** Streams a video upload to disk (no full buffering), then attaches it. resetProgress bumps video_version. */
+/** One-request upload (small files and older app versions); large ones use uploads.ts. */
 export async function uploadVideo(c: Ctx, lessonId: string, storageRoot: string) {
-  const l = await c.deps.db.get<any>('SELECT * FROM lessons WHERE id = ?', [lessonId]);
-  if (!l) throw notFound();
+  if (!(await c.deps.db.get('SELECT 1 FROM lessons WHERE id = ?', [lessonId]))) throw notFound();
   if (!c.req.body) throw bad('file_required');
-  const reset = c.url.searchParams.get('resetProgress') === '1';
-  const duration = Number(c.url.searchParams.get('durationSec') ?? '0');
-  const id = newId();
-  const key = `video/${id.slice(0, 2)}/${id}`;
-  const tmp = join(storageRoot, key + '.part');
+  const tmp = join(storageRoot, 'video', 'incoming', `${newId()}.part`);
   mkdirSync(dirname(tmp), { recursive: true });
-  const hash = createHash('sha256');
   let size = 0;
   const max = c.deps.cfg.uploadMaxVideo;
   const counter = new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, ctl) { size += chunk.length; if (size > max) ctl.error(new Error('too_large')); hash.update(chunk); ctl.enqueue(chunk); },
+    transform(chunk, ctl) { size += chunk.length; if (size > max) ctl.error(new Error('too_large')); ctl.enqueue(chunk); },
   });
   try {
     await pipeline(Readable.fromWeb(c.req.body.pipeThrough(counter) as any), createWriteStream(tmp));
@@ -257,20 +250,13 @@ export async function uploadVideo(c: Ctx, lessonId: string, storageRoot: string)
     if (String(e).includes('too_large')) throw bad('file_too_large', `حجم الفيديو أكبر من المسموح (${Math.round(max / 1048576)} ميجابايت)`);
     throw e;
   }
-  const head = Buffer.alloc(16);
-  const fd = openSync(tmp, 'r'); readSync(fd, head, 0, 16, 0); closeSync(fd);
-  const mime = sniffMime(new Uint8Array(head));
-  if (mime !== 'video/mp4' && mime !== 'video/webm') { rmSync(tmp, { force: true }); throw bad('file_type', 'صيغة الفيديو يجب أن تكون MP4 أو WEBM'); }
-  renameSync(tmp, join(storageRoot, key));
-  const t = now(c);
-  await c.deps.db.batch([
-    { sql: 'INSERT INTO files(id,kind,storage_key,mime,size,sha256,is_public,owner_type,owner_id,created_at) VALUES (?,?,?,?,?,?,0,?,?,?)', params: [id, 'video', key, mime, statSync(join(storageRoot, key)).size, hash.digest('hex'), 'lesson', lessonId, t] },
-    { sql: `UPDATE lessons SET video_kind = 'file', video_ref = ?, video_version = video_version + ?, duration_sec = CASE WHEN ? > 0 THEN ? ELSE duration_sec END, updated_at = ? WHERE id = ?`,
-      params: [id, reset ? 1 : 0, duration, Math.floor(duration), t, lessonId] },
-    auditStmt(c, 'lesson.video', 'lesson', lessonId, { file: id, size, resetProgress: reset }),
-  ]);
-  await bumpCatalog(c.deps);
-  return { fileId: id, size };
+  return attachVideo(c, lessonId, tmp, storageRoot, { reset: c.url.searchParams.get('resetProgress') === '1', duration: Number(c.url.searchParams.get('durationSec') ?? '0') || 0 });
+}
+
+/** Asks for a fresh reading of the video (after a failure, or to replace a poor result). */
+export async function analyseAgain(c: Ctx, lessonId: string) {
+  const r = await c.deps.db.run("UPDATE lessons SET analysis_status = 'queued', analysis_note = NULL WHERE id = ? AND video_kind != 'none' AND analysis_status != 'running'", [lessonId]);
+  return { ok: r.changes > 0 };
 }
 
 export async function setVideoUrl(c: Ctx, lessonId: string, b: any) {
@@ -278,7 +264,7 @@ export async function setVideoUrl(c: Ctx, lessonId: string, b: any) {
   if (!/^https:\/\//.test(url)) throw bad('url_https', 'يجب أن يبدأ الرابط بـ https://');
   const reset = v.bool(b.resetProgress);
   await c.deps.db.batch([
-    { sql: "UPDATE lessons SET video_kind = 'url', video_ref = ?, video_version = video_version + ?, updated_at = ? WHERE id = ?", params: [url, reset ? 1 : 0, now(c), lessonId] },
+    { sql: "UPDATE lessons SET video_kind = 'url', video_ref = ?, video_version = video_version + ?, auto_transcript = '', analysis_status = 'queued', analysis_note = NULL, updated_at = ? WHERE id = ?", params: [url, reset ? 1 : 0, now(c), lessonId] },
     auditStmt(c, 'lesson.video_url', 'lesson', lessonId, { resetProgress: reset }),
   ]);
   await bumpCatalog(c.deps);
@@ -304,24 +290,28 @@ export async function setAttachmentDownload(c: Ctx, id: string, allow: boolean) 
 }
 
 export async function uploadImage(c: Ctx, kind: 'cover' | 'thumb' | 'banner' | 'farouq' | 'instructor' | 'cert_template' | 'brand' | 'notification') {
-  const f = await saveUpload(c, { kind, images: true, isPublic: kind !== 'cert_template' ? true : false });
+  const f = await saveUpload(c, { kind, images: true, isPublic: true });
   return { fileId: f.id };
 }
 
 // ── Reviews ──
-export async function listReviews(c: Ctx, courseId: string) {
-  return c.deps.db.all('SELECT r.id, r.stars, r.body, r.reply, r.status, r.created_at AS createdAt, u.full_name AS name, u.public_id AS publicId FROM reviews r JOIN users u ON u.id = r.user_id WHERE r.course_id = ? ORDER BY r.created_at DESC', [courseId]);
+export async function listReviews(c: Ctx, courseId: string | null) {
+  return c.deps.db.all('SELECT r.id, r.course_id AS courseId, co.title_ar AS course, r.stars, r.body, r.reply, r.status, r.created_at AS createdAt, u.full_name AS name, u.public_id AS publicId FROM reviews r JOIN users u ON u.id = r.user_id JOIN courses co ON co.id = r.course_id WHERE (? IS NULL OR r.course_id = ?) ORDER BY r.created_at DESC LIMIT 300', [courseId, courseId]);
 }
 export async function moderateReview(c: Ctx, id: string, b: any) {
   const status = b.status ? v.oneOf(b.status, 'status', ['visible', 'hidden'] as const) : null;
   const reply = b.reply !== undefined ? v.optStr(b.reply, 'reply', 1000) : undefined;
+  const stars = b.stars !== undefined ? v.int(b.stars, 'stars', { min: 1, max: 5 }) : null;
+  const text = b.body !== undefined ? v.optStr(b.body, 'body', 1500) ?? '' : null;
+  if (!(await c.deps.db.get('SELECT 1 FROM reviews WHERE id = ?', [id]))) throw notFound();
+  if (stars !== null || text !== null) await c.deps.db.run('UPDATE reviews SET stars = COALESCE(?, stars), body = COALESCE(?, body), updated_at = ? WHERE id = ?', [stars, text, now(c), id]);
   if (status) await c.deps.db.run('UPDATE reviews SET status = ?, updated_at = ? WHERE id = ?', [status, now(c), id]);
   if (reply !== undefined) await c.deps.db.run('UPDATE reviews SET reply = ?, replied_by = ?, updated_at = ? WHERE id = ?', [reply, c.admin!.id, now(c), id]);
   if (reply) {
     const r = await c.deps.db.get<any>('SELECT r.user_id, r.course_id, c.title_ar FROM reviews r JOIN courses c ON c.id = r.course_id WHERE r.id = ?', [id]);
     if (r) await notifyUser(c.deps, r.user_id, 'review', 'رد على تقييمك', `«${r.title_ar}»: ${reply.slice(0, 120)}`, `course_details:${r.course_id}`);
   }
-  await audit(c, 'review.moderate', 'review', id, { status, reply });
+  await audit(c, 'review.moderate', 'review', id, { status, reply, stars, text });
   await bumpCatalog(c.deps);
   return { ok: true };
 }

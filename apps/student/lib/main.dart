@@ -3,11 +3,16 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shuela_ui/shuela_ui.dart';
 import 'core/app_state.dart';
+import 'core/downloads.dart';
+import 'core/push.dart';
 import 'screens/auth.dart';
 import 'screens/splash.dart';
 import 'screens/transfer.dart';
 
 final navKey = GlobalKey<NavigatorState>();
+
+/// The home page's context while it exists: where a tapped notification opens.
+BuildContext? shellContext;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -32,6 +37,8 @@ class _ShuelaStudentAppState extends State<ShuelaStudentApp> {
   void initState() {
     super.initState();
     _transfers.start();
+    Downloads.I.init();
+    phoneNotes.start();
     app.sessionExpired.stream.listen((code) {
       final nav = navKey.currentState;
       if (nav == null) return;

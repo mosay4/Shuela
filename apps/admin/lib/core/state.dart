@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shuela_ui/shuela_ui.dart';
+import 'push.dart';
 
 /// Web builds served from the API host use the same origin; apps use the configured server.
 const _apiDefine = String.fromEnvironment('SHUELA_API', defaultValue: 'https://148.230.115.21:19443');
@@ -26,6 +27,8 @@ class AdminState extends ChangeNotifier {
   Timer? _poll;
   final ambient = AmbientController();
   final expired = StreamController<void>.broadcast();
+  /// Rises with every new notification, so open lists refresh.
+  final noteTick = ValueNotifier<int>(0);
 
   bool get ar => lang == 'ar';
   bool get signedIn => token != null;
@@ -65,9 +68,11 @@ class AdminState extends ChangeNotifier {
     await _store.write(key: 'admin_session', value: token);
     _startPolling();
     notifyListeners();
+    phoneNotes.sync();
   }
 
   Future<void> logout() async {
+    await phoneNotes.forget();
     try { await api.post('/api/v1/admin/auth/logout'); } catch (_) {}
     token = null; me = null; _poll?.cancel();
     await _store.delete(key: 'admin_session');
@@ -87,9 +92,15 @@ class AdminState extends ChangeNotifier {
       final after = (b['orders'] ?? 0) + (b['requests'] ?? 0) + (b['support'] ?? 0);
       if (badges.isNotEmpty && after > before) Sounds.play(Tone.notify, volume: 0.5);
       badges = b;
+      final n = (b['notifications'] ?? 0) as int;
+      if (n < (prefs.getInt('feedSeen') ?? 0)) await prefs.setInt('feedSeen', n);
       notifyListeners();
     } catch (_) {}
   }
+
+  /// Notifications of the last day that were not opened on this device.
+  int get newNotes => (((badges['notifications'] ?? 0) as int) - (prefs.getInt('feedSeen') ?? 0)).clamp(0, 99);
+  Future<void> notesSeen() async { await prefs.setInt('feedSeen', (badges['notifications'] ?? 0) as int); notifyListeners(); }
 
   Future<void> setLang(String l) async { lang = l; api.lang = l; await prefs.setString('lang', l); ambient.pulse(); notifyListeners(); }
   bool get isDark => themeMode == ThemeMode.dark;

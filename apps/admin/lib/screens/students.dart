@@ -23,9 +23,8 @@ class _StudentsScreenState extends State<StudentsScreen> {
     final filters = {'': context.L('الكل', 'All'), 'active': context.L('مشتركون', 'Subscribed'), 'expired': context.L('منتهية', 'Expired'), 'banned': context.L('محظورون', 'Banned')};
     return AdminPage(
       title: context.L('الطلاب', 'Students'),
-      showBack: false,
       body: Column(children: [
-        Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 8), child: ShuelaField(controller: _q, hint: context.L('بحث بالاسم أو البريد أو الرقم أو واتساب', 'Search name, email, ID, WhatsApp'), icon: Icons.search_rounded, textInputAction: TextInputAction.search, onSubmitted: (_) => _key.currentState?.reload())),
+        Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 8), child: ShuelaField(controller: _q, hint: context.L('ابحث بالاسم أو البريد أو الرقم', 'Search name, email, number'), icon: Icons.search_rounded, textInputAction: TextInputAction.search, onSubmitted: (_) => _key.currentState?.reload())),
         PillTabs<String>(items: filters.keys.toList(), selected: _filter, label: (f) => filters[f]!, onSelect: (f) { setState(() => _filter = f); _key.currentState?.reload(); }),
         const SizedBox(height: 8),
         Expanded(child: Loader<List>(
@@ -77,18 +76,21 @@ class _StudentProfileState extends State<StudentProfile> {
     try { await f(); if (mounted) { showToast(context, done, success: true); _key.currentState?.reload(); } } catch (e) { if (mounted) showErr(context, e); }
   }
 
-  Future<void> _grant(Map p) async {
-    final courses = (await _api.get('/api/v1/admin/courses')) as List;
+  Map<int, String> get _lengths => {30: context.L('شهر', 'A month'), 90: context.L('3 أشهر', '3 months'), 180: context.L('6 أشهر', '6 months'), 365: context.L('سنة', 'A year'), 3650: context.L('دائم', 'Always')};
+
+  Future<void> _grant() async {
+    final courses = ((await _api.get('/api/v1/admin/courses')) as List).cast<Map>().where((c) => c['deletedAt'] == null).toList();
     if (!mounted) return;
-    await showFormSheet(context, title: context.L('منح اشتراك', 'Grant subscription'), fields: [
-      FieldSpec('courseId', context.L('الدورة', 'Course'), kind: FieldKind.select, required: true, options: {for (final c in courses.where((c) => c['deletedAt'] == null)) c['id'] as String: c['titleAr'] as String}),
-      FieldSpec('reasonKind', context.L('السبب', 'Reason'), kind: FieldKind.select, required: true, options: {'gift': context.L('هدية', 'Gift'), 'contest': context.L('مسابقة', 'Contest'), 'compensation': context.L('تعويض', 'Compensation'), 'scholarship': context.L('منحة', 'Scholarship'), 'cash': context.L('دفع نقدي', 'Cash payment')}),
-      FieldSpec('days', context.L('الأيام (فارغ = الافتراضي)', 'Days (empty = default)'), kind: FieldKind.number),
-      FieldSpec('cashMinor', context.L('المبلغ النقدي (للدفع النقدي)', 'Cash amount (cash only)'), kind: FieldKind.money),
-      FieldSpec('cashCurrency', context.L('عملة الدفع النقدي', 'Cash currency'), kind: FieldKind.select, options: const {'YER': 'YER', 'SAR': 'SAR', 'USD': 'USD'}),
-      FieldSpec('note', context.L('ملاحظة', 'Note'), kind: FieldKind.multiline),
-    ], onSave: (v) => _api.post('/api/v1/admin/grants', {...v, 'userId': widget.id}));
-    _key.currentState?.reload();
+    if (await showFormSheet(context, title: context.L('منح دورة', 'Grant a course'), saveLabel: context.L('منح', 'Grant'), initial: {'days': 30, if (courses.length == 1) 'courseId': courses.first['id']}, fields: [
+      FieldSpec('courseId', context.L('الدورة', 'Course'), kind: FieldKind.select, required: true, options: {for (final c in courses) c['id'] as String: c['titleAr'] as String}),
+      FieldSpec('days', context.L('المدة', 'For'), kind: FieldKind.number, choices: _lengths),
+    ], onSave: (v) => _api.post('/api/v1/admin/grants', {...v, 'userId': widget.id}))) { _key.currentState?.reload(); }
+  }
+
+  Future<void> _ban(bool banned) async {
+    if (banned) { _run(() => _api.post('/api/v1/admin/students/${widget.id}/ban', {'ban': false}), context.L('رُفع الحظر', 'Unbanned')); return; }
+    final d = await askChoice<int>(context, title: context.L('حظر الطالب', 'Ban'), message: context.L('يخرج من التطبيق ولا يستطيع الدخول.', 'Signed out and cannot sign in.'), confirm: context.L('حظر', 'Ban'), initial: 7, options: {7: context.L('أسبوع', 'A week'), 30: context.L('شهر', 'A month'), 0: context.L('دائم', 'For good')});
+    if (d != null && mounted) _run(() => _api.post('/api/v1/admin/students/${widget.id}/ban', {'ban': true, if (d > 0) 'days': d}), context.L('تم الحظر', 'Banned'));
   }
 
   @override
@@ -115,27 +117,22 @@ class _StudentProfileState extends State<StudentProfile> {
               Row2(context.L('واتساب', 'WhatsApp'), '${p['countryCode'] ?? ''} ${p['whatsapp'] ?? ''}', ltr: true),
               Row2(context.L('الجهاز', 'Device'), dev == null ? context.L('غير مرتبط', 'Not bound') : '${dev['model']} (${dev['platform']}) • ${date(dev['boundAt'] as int, ar: true)}'),
               Row2(context.L('آخر ظهور', 'Last seen'), p['lastSeenAt'] == null ? '—' : date(p['lastSeenAt'] as int, ar: true, time: true)),
-              Row2(context.L('فاروق', 'Farouq'), '${(p['farouq'] as Map?)?['messages'] ?? 0} ${context.L('رسالة', 'messages')} • \$${(((p['farouq'] as Map?)?['costUsd'] as num?) ?? 0).toStringAsFixed(2)}'),
               if (banned) Row2(context.L('الحظر', 'Ban'), '${p['banReason'] ?? ''}${p['banUntil'] != null ? ' — ${context.L('حتى', 'until')} ${date(p['banUntil'] as int, ar: true)}' : ''}'),
               if (p['notes'] != null) Row2(context.L('ملاحظات', 'Notes'), '${p['notes']}'),
             ])),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
               ActionChip(avatar: const Icon(Icons.campaign_outlined, size: 18), label: Text(context.L('إرسال إشعار', 'Notify')), onPressed: () async { await showFormSheet(context, title: context.L('إشعار للطالب', 'Notify student'), fields: [FieldSpec('title', context.L('العنوان', 'Title'), required: true), FieldSpec('body', context.L('النص', 'Body'), kind: FieldKind.multiline, required: true)], onSave: (v) => _api.post('/api/v1/admin/students/${widget.id}/notify', v)); }),
-              ActionChip(avatar: const Icon(Icons.card_giftcard_rounded, size: 18), label: Text(context.L('منح اشتراك', 'Grant')), onPressed: () => _grant(p)),
-              ActionChip(avatar: const Icon(Icons.edit_outlined, size: 18), label: Text(context.L('تعديل البيانات', 'Edit')), onPressed: () async { if (await showFormSheet(context, title: context.L('تعديل البيانات', 'Edit'), initial: {'fullName': p['name'], 'whatsapp': p['whatsapp'], 'notes': p['notes']}, fields: [FieldSpec('fullName', context.L('الاسم الرباعي', 'Full name')), FieldSpec('whatsapp', context.L('واتساب', 'WhatsApp'), ltr: true), FieldSpec('notes', context.L('ملاحظات داخلية', 'Internal notes'), kind: FieldKind.multiline)], onSave: (v) => _api.patch('/api/v1/admin/students/${widget.id}', v))) reload(); }),
+              ActionChip(avatar: const Icon(Icons.card_giftcard_rounded, size: 18), label: Text(context.L('منح دورة', 'Grant')), onPressed: _grant),
+              ActionChip(avatar: const Icon(Icons.edit_outlined, size: 18), label: Text(context.L('تعديل البيانات', 'Edit')), onPressed: () async { if (await showFormSheet(context, title: context.L('تعديل البيانات', 'Edit'), initial: {'fullName': p['name'], 'whatsapp': p['whatsapp'], 'notes': p['notes']}, fields: [FieldSpec('fullName', context.L('الاسم', 'Full name')), FieldSpec('whatsapp', context.L('واتساب', 'WhatsApp'), ltr: true), FieldSpec('notes', context.L('ملاحظة خاصة بالإدارة', 'Private note'), kind: FieldKind.multiline, more: true)], onSave: (v) => _api.patch('/api/v1/admin/students/${widget.id}', v))) reload(); }),
               if (dev != null) ActionChip(avatar: const Icon(Icons.phonelink_erase_rounded, size: 18), label: Text(context.L('فك ربط الجهاز', 'Unbind device')), onPressed: () async { if (await confirmDialog(context, title: context.L('فك ربط الجهاز', 'Unbind device'), message: context.L('سيُسجَّل خروج الطالب ويمكنه الدخول من أول جهاز يستخدمه.', 'The student is signed out and can sign in on the next device.'), confirm: context.L('تأكيد', 'Confirm'), cancel: context.L('إلغاء', 'Cancel')) && context.mounted) _run(() => _api.post('/api/v1/admin/students/${widget.id}/unbind-device'), context.L('تم فك الربط', 'Unbound')); }),
-              ActionChip(avatar: Icon(banned ? Icons.lock_open_rounded : Icons.block_rounded, size: 18), label: Text(banned ? context.L('رفع الحظر', 'Unban') : context.L('حظر', 'Ban')), onPressed: () async {
-                if (banned) { _run(() => _api.post('/api/v1/admin/students/${widget.id}/ban', {'ban': false}), context.L('تم رفع الحظر', 'Unbanned')); return; }
-                await showFormSheet(context, title: context.L('حظر الطالب', 'Ban student'), fields: [FieldSpec('reason', context.L('السبب', 'Reason'), required: true), FieldSpec('days', context.L('المدة بالأيام (فارغ = دائم)', 'Days (empty = permanent)'), kind: FieldKind.number)], onSave: (v) => _api.post('/api/v1/admin/students/${widget.id}/ban', {'ban': true, ...v}));
-                reload();
-              }),
+              ActionChip(avatar: Icon(banned ? Icons.lock_open_rounded : Icons.block_rounded, size: 18), label: Text(banned ? context.L('رفع الحظر', 'Unban') : context.L('حظر', 'Ban')), onPressed: () => _ban(banned)),
             ]),
             for (final c in courses) ...[
               const SizedBox(height: 12),
               GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [Expanded(child: Text(c['title'] as String, style: context.tt.titleMedium)), StatusChip(c['state'] as String)]),
-                Text('${date(c['startsAt'] as int, ar: true)} → ${date(c['endsAt'] as int, ar: true)} • ${context.L('دورة', 'cycle')} ${c['cycle']}', style: TextStyle(color: context.pal.muted, fontSize: 12.5)),
+                Text('${date(c['startsAt'] as int, ar: true)} – ${date(c['endsAt'] as int, ar: true)} • ${context.L('دورة', 'cycle')} ${c['cycle']}', style: TextStyle(color: context.pal.muted, fontSize: 12.5)),
                 const SizedBox(height: 8),
                 for (final l in ((c['lessons'] as List?) ?? const []).cast<Map>()) Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Row(children: [
                   Expanded(child: Text(l['title'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13.5))),
@@ -145,12 +142,15 @@ class _StudentProfileState extends State<StudentProfile> {
                 for (final a in ((c['attempts'] as List?) ?? const []).cast<Map>()) Text('${context.L('محاولة', 'Attempt')} ${a['attemptNo']} • ${a['scorePct'] ?? '—'}% • ${a['passed'] == 1 ? context.L('ناجح', 'passed') : a['status']}', style: TextStyle(color: context.pal.muted, fontSize: 12.5)),
                 const SizedBox(height: 6),
                 Wrap(spacing: 6, children: [
-                  TextButton.icon(onPressed: () async { await showFormSheet(context, title: context.L('تمديد الاشتراك', 'Extend'), fields: [FieldSpec('days', context.L('عدد الأيام', 'Days'), kind: FieldKind.number, required: true), FieldSpec('note', context.L('ملاحظة', 'Note'))], onSave: (v) => _api.post('/api/v1/admin/students/${widget.id}/subscriptions/${c['courseId']}/extend', v)); reload(); }, icon: const Icon(Icons.more_time_rounded, size: 18), label: Text(context.L('تمديد', 'Extend'))),
+                  TextButton.icon(onPressed: () async {
+                    final d = await askChoice<int>(context, title: context.L('تمديد الاشتراك', 'Extend'), confirm: context.L('تمديد', 'Extend'), initial: 30, options: _lengths);
+                    if (d != null && context.mounted) _run(() => _api.post('/api/v1/admin/students/${widget.id}/subscriptions/${c['courseId']}/extend', {'days': d}), context.L('تم التمديد', 'Extended'));
+                  }, icon: const Icon(Icons.more_time_rounded, size: 18), label: Text(context.L('تمديد', 'Extend'))),
                   TextButton.icon(onPressed: () async {
                     final suspended = c['state'] == 'suspended';
-                    final reason = suspended ? '' : await askText(context, title: context.L('سبب الإيقاف', 'Suspension reason'));
-                    if (reason == null || !context.mounted) return;
-                    _run(() => _api.post('/api/v1/admin/students/${widget.id}/subscriptions/${c['courseId']}/suspend', {'suspend': !suspended, 'reason': reason}), context.L('تم', 'Done'));
+                    if (!suspended && !await confirmDialog(context, title: context.L('إيقاف الاشتراك مؤقتًا', 'Suspend'), message: context.L('لن يفتح الطالب الدورة حتى تستأنفها.', 'The course stays closed until resumed.'), confirm: context.L('إيقاف', 'Suspend'), cancel: context.L('إلغاء', 'Cancel'))) return;
+                    if (!context.mounted) return;
+                    _run(() => _api.post('/api/v1/admin/students/${widget.id}/subscriptions/${c['courseId']}/suspend', {'suspend': !suspended}), context.L('تم', 'Done'));
                   }, icon: Icon(c['state'] == 'suspended' ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 18), label: Text(c['state'] == 'suspended' ? context.L('استئناف', 'Resume') : context.L('إيقاف مؤقت', 'Suspend'))),
                 ]),
               ])),

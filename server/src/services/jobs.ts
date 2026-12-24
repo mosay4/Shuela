@@ -3,6 +3,8 @@
 import type { Deps } from '../context.ts';
 import { newId } from '../lib/crypto.ts';
 import { publishResult } from './exam.ts';
+import { issueDue } from './certificates.ts';
+import { kick } from './push.ts';
 import { runBroadcast, notifyUser } from './notify.ts';
 import { applyApprovedOrder } from './orders.ts';
 import { rules } from './config.ts';
@@ -12,6 +14,7 @@ const HOUR = 3_600_000;
 
 const handlers: Record<string, (deps: Deps, payload: any) => Promise<void>> = {
   publish_result: (d, p) => publishResult(d, p.attemptId),
+  issue_certificate: (d, p) => issueDue(d, p.attemptId),
   broadcast: (d, p) => runBroadcast(d, p.id),
 };
 
@@ -40,6 +43,7 @@ export async function runDueJobs(deps: Deps, max = 50) {
 /** Periodic sweeps: reminders before expiry, reconciliation of approvals, scheduled config. */
 export async function sweep(deps: Deps) {
   const now = deps.clock.now();
+  await kick(deps); // pushes that could not leave at the first try
   // 1) Approved orders whose follow-up did not complete (crash between claim and apply).
   const orphans = await deps.db.all<any>("SELECT o.id FROM orders o WHERE o.status = 'approved' AND NOT EXISTS (SELECT 1 FROM entitlement_events e WHERE e.source = 'order' AND e.source_id = o.id) LIMIT 50");
   for (const o of orphans) await applyApprovedOrder(deps, o.id, null);

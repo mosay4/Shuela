@@ -15,9 +15,13 @@ import * as account from './services/account.ts';
 import * as config from './services/config.ts';
 import * as ac from './services/admin_catalog.ts';
 import * as ops from './services/admin_ops.ts';
+import * as push from './services/push.ts';
+import * as uploads from './services/uploads.ts';
 import { servePublic, servePrivate } from './services/files.ts';
 import { verifyPage } from './verify_page.ts';
 import { listMethods } from './services/admin_ops.ts';
+
+const EXAM_RULES = ['resultDelayHours', 'certDelayHours', 'passPct', 'attempts'];
 
 export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<{ file: string; size: number }>; listBackups?: () => unknown[] }) {
   const r = new Router<Ctx>();
@@ -74,6 +78,8 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
   r.post('/api/v1/courses/:id/reviews', U(async (c) => account.writeReview(c, c.params.id, await body(c))));
   r.get('/api/v1/learn/:courseId', U((c) => cat.learn(c, c.params.courseId)));
   r.post('/api/v1/lessons/:id/play', U((c) => cat.play(c, c.params.id)));
+  r.post('/api/v1/lessons/:id/download', U((c) => cat.download(c, c.params.id)));
+  r.post('/api/v1/me/push-token', U(async (c) => push.registerToken(c, await body(c))));
   r.post('/api/v1/lessons/:id/save', U(async (c) => progress.toggleSaved(c, c.params.id, (await body(c)).saved !== false)));
   r.post('/api/v1/progress/sync', U(async (c) => progress.sync(c, await body(c))));
   r.get('/api/v1/attachments/:id', U((c) => cat.attachment(c, c.params.id)));
@@ -115,6 +121,10 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
   r.post('/api/v1/admin/auth/password', A('*self', async (c) => auth.adminChangePassword(c, await body(c))));
   r.get('/api/v1/admin/me', A('*self', (c) => ({ admin: { id: c.admin!.id, username: c.admin!.username, displayName: c.admin!.displayName, role: c.admin!.role } })));
   r.get('/api/v1/admin/dashboard', A('dashboard', (c) => ops.dashboard(c)));
+  r.post('/api/v1/admin/push-token', A('*self', async (c) => push.registerToken(c, await body(c))));
+  r.get('/api/v1/admin/push', A('settings', (c) => push.pushStatus(c)));
+  r.post('/api/v1/admin/push/test', A('settings', (c) => push.testPush(c)));
+  r.post('/api/v1/admin/firebase-file', A('settings', async (c) => { const out = await push.installFirebaseFile(c, await body(c)); await ops.noteFirebase(c, out.kind); return out; }));
   r.get('/api/v1/admin/badges', A('*self', (c) => ops.badges(c)));
   r.get('/api/v1/admin/feed', A('*self', (c) => ops.adminFeed(c)));
 
@@ -134,6 +144,7 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
   r.post('/api/v1/admin/courses/:id/beneficiaries', A('courses', async (c) => ac.adjustBeneficiaries(c, c.params.id, await body(c))));
   r.get('/api/v1/admin/courses/:id/preview', A('courses', (c) => ac.preview(c, c.params.id)));
   r.get('/api/v1/admin/courses/:id/reviews', A('courses', (c) => ac.listReviews(c, c.params.id)));
+  r.get('/api/v1/admin/reviews', A('courses', (c) => ac.listReviews(c, null)));
   r.delete('/api/v1/admin/reviews/:id', A('courses', (c) => ac.deleteReview(c, c.params.id)));
   r.put('/api/v1/admin/reviews/:id', A('courses', async (c) => ac.moderateReview(c, c.params.id, await body(c))));
   r.post('/api/v1/admin/courses/:id/sections', A('courses', async (c) => ac.saveSection(c, c.params.id, null, await body(c))));
@@ -141,6 +152,12 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
   r.post('/api/v1/admin/courses/:id/lessons', A('courses', async (c) => ac.saveLesson(c, c.params.id, null, await body(c))));
   r.put('/api/v1/admin/courses/:id/lessons/:lid', A('courses', async (c) => ac.saveLesson(c, c.params.id, c.params.lid, await body(c))));
   r.get('/api/v1/admin/lessons/:id/impact', A('courses', (c) => ac.videoImpact(c, c.params.id)));
+  r.post('/api/v1/admin/lessons/:id/uploads', A('courses', async (c) => uploads.begin(c, c.params.id, await body(c), opts.storageRoot)));
+  r.get('/api/v1/admin/uploads-session/:id', A('courses', (c) => uploads.status(c, c.params.id)));
+  r.put('/api/v1/admin/uploads-session/:id/:idx', A('courses', (c) => uploads.putChunk(c, c.params.id, Number(c.params.idx), opts.storageRoot)));
+  r.post('/api/v1/admin/uploads-session/:id/finish', A('courses', (c) => uploads.finish(c, c.params.id, opts.storageRoot)));
+  r.delete('/api/v1/admin/uploads-session/:id', A('courses', (c) => uploads.cancel(c, c.params.id, opts.storageRoot)));
+  r.post('/api/v1/admin/lessons/:id/analyse', A('courses', (c) => ac.analyseAgain(c, c.params.id)));
   r.put('/api/v1/admin/lessons/:id/video', A('courses', (c) => ac.uploadVideo(c, c.params.id, opts.storageRoot)));
   r.put('/api/v1/admin/lessons/:id/video-url', A('courses', async (c) => ac.setVideoUrl(c, c.params.id, await body(c))));
   r.post('/api/v1/admin/lessons/:id/attachments', A('courses', (c) => ac.addAttachment(c, c.params.id)));
@@ -195,7 +212,7 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
   // Exam bank & certificates
   r.get('/api/v1/admin/courses/:id/exam', A('exams', async (c) => ({
     status: await exam.bankStatus(c.deps, c.params.id),
-    questions: (await c.deps.db.all<any>('SELECT * FROM exam_questions WHERE course_id = ? AND deleted_at IS NULL ORDER BY kind DESC, sort, created_at', [c.params.id]))
+    questions: (await c.deps.db.all<any>('SELECT * FROM exam_questions WHERE course_id = ? AND deleted_at IS NULL ORDER BY sort, created_at', [c.params.id]))
       .map((q) => ({ id: q.id, kind: q.kind, textAr: q.text_ar, textEn: q.text_en, choices: JSON.parse(q.choices), correct: q.correct_choice, sort: q.sort })),
   })));
   r.post('/api/v1/admin/courses/:id/exam/questions', A('exams', async (c) => {
@@ -215,6 +232,8 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
   }));
   r.delete('/api/v1/admin/exam/questions/:qid', A('exams', async (c) => { await c.deps.db.run('UPDATE exam_questions SET deleted_at = ? WHERE id = ?', [c.deps.clock.now(), c.params.qid]); return { ok: true }; }));
   r.post('/api/v1/admin/courses/:id/exam/publish', A('exams', (c) => exam.publishExam(c, c.params.id)));
+  r.get('/api/v1/admin/exam-settings', A('exams', async (c) => { const r2 = await config.rules(c.deps); return Object.fromEntries(EXAM_RULES.map((k) => [k, r2[`exam.${k}`]])); }));
+  r.put('/api/v1/admin/exam-settings', A('exams', async (c) => { const b = await body(c); return config.patchRules(c, Object.fromEntries(EXAM_RULES.filter((k) => b[k] !== undefined).map((k) => [`exam.${k}`, Number(b[k])]))); }));
   r.get('/api/v1/admin/exams', A('exams', (c) => exam.listAttempts(c)));
   r.get('/api/v1/admin/exams/:id', A('exams', (c) => exam.attemptForAdmin(c, c.params.id)));
   r.post('/api/v1/admin/exams/:id/release', A('exams', (c) => exam.releaseNow(c, c.params.id)));
@@ -222,6 +241,9 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
     const q = (c.url.searchParams.get('q') ?? '').trim();
     return c.deps.db.all("SELECT code, serial, holder_name AS holder, course_title_ar AS course, score_pct AS scorePct, original_score_pct AS originalScorePct, status, revoke_reason AS revokeReason, issued_at AS issuedAt, user_id AS userId FROM certificates WHERE (? = '' OR holder_name LIKE ? OR serial LIKE ? OR code = ?) ORDER BY issued_at DESC LIMIT 300", [q, `%${q}%`, `%${q}%`, q.toUpperCase()]);
   }));
+  r.get('/api/v1/admin/certificate-students', A('certificates', (c) => certs.passedStudents(c)));
+  r.post('/api/v1/admin/certificate-students/:attempt/issue', A('certificates', async (c) => certs.issueNow(c, c.params.attempt, await body(c))));
+  r.post('/api/v1/admin/certificate-design', A('certificates', (c) => uploads.certificateDesign(c)));
   r.post('/api/v1/admin/certificates/:code/revoke', A('certificates', async (c) => certs.revoke(c, c.params.code, await body(c))));
   r.post('/api/v1/admin/certificates/:code/reissue', A('certificates', async (c) => certs.reissue(c, c.params.code, await body(c))));
   r.get('/api/v1/admin/cert-templates/:scope', A('certificates', async (c) => certs.templateFor(c.deps, c.params.scope)));

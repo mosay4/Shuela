@@ -12,12 +12,11 @@ import { rules } from './config.ts';
 import { subscriptionState } from './entitlement.ts';
 import { examGate } from './progress.ts';
 import { notifyAdmins, notifyUser } from './notify.ts';
-import { issueCertificateStmts } from './certificates.ts';
 
 const HOUR = 3_600_000;
 
 interface VQ { id: string; kind: 'tf' | 'mcq'; text_ar: string; text_en: string; choices: { id: string; ar: string; en: string }[]; correct: string }
-interface ExamPolicy { passPct: number; resultDelayHours: number; attempts: number; tfCount: number; mcqCount: number }
+interface ExamPolicy { passPct: number; resultDelayHours: number; attempts: number }
 
 /** Choices always appear in their fixed place: صح above خطأ, then A B C D as the admin wrote them.
  *  Applied when reading too, so attempts that started with a mixed order are tidy as well. */
@@ -38,28 +37,34 @@ export function validateQuestion(body: any) {
   let choices: { id: string; ar: string; en: string }[];
   if (kind === 'tf') choices = [{ id: 't', ar: 'صح', en: 'True' }, { id: 'f', ar: 'خطأ', en: 'False' }];
   else {
-    if (!Array.isArray(body.choices) || body.choices.length !== 4) throw bad('mcq_four_choices', 'سؤال الاختيار يحتاج أربعة خيارات');
+    if (!Array.isArray(body.choices) || body.choices.length < 2 || body.choices.length > 6) throw bad('mcq_choices', 'سؤال الاختيار يحتاج من خيارين إلى ستة خيارات');
     choices = body.choices.map((ch: any, i: number) => ({ id: String(ch.id ?? `c${i + 1}`).slice(0, 8), ar: v.str(ch.ar, `choice${i + 1}`, { max: 300 }), en: v.optStr(ch.en, 'choice', 300) ?? '' }));
-    if (new Set(choices.map((x) => x.id)).size !== 4) throw bad('choice_ids', 'معرّفات الخيارات مكررة');
+    if (new Set(choices.map((x) => x.id)).size !== choices.length) throw bad('choice_ids', 'معرّفات الخيارات مكررة');
   }
   const correct = v.str(body.correct, 'correct', { max: 8 });
   if (!choices.some((ch) => ch.id === correct)) throw bad('correct_required', 'حدد الإجابة الصحيحة');
   return { kind, textAr, textEn, choices, correct };
 }
 
+async function currentBank(deps: Deps, courseId: string): Promise<VQ[]> {
+  const qs = await deps.db.all<any>('SELECT * FROM exam_questions WHERE course_id = ? AND deleted_at IS NULL ORDER BY sort, created_at', [courseId]);
+  return qs.map((q) => ({ id: q.id, kind: q.kind, text_ar: q.text_ar, text_en: q.text_en, choices: parse(q.choices, []), correct: q.correct_choice }));
+}
+
+/** The administration decides how many questions there are; one is enough to publish. */
 export async function bankStatus(deps: Deps, courseId: string) {
-  const r = await rules(deps);
-  const qs = await deps.db.all<any>('SELECT kind FROM exam_questions WHERE course_id = ? AND deleted_at IS NULL', [courseId]);
+  const qs = await currentBank(deps, courseId);
   const tf = qs.filter((q) => q.kind === 'tf').length, mcq = qs.filter((q) => q.kind === 'mcq').length;
-  const latest = await deps.db.get<any>('SELECT version, created_at FROM exam_versions WHERE course_id = ? ORDER BY version DESC LIMIT 1', [courseId]);
-  return { tf, mcq, needTf: r['exam.tfCount'], needMcq: r['exam.mcqCount'], complete: tf === r['exam.tfCount'] && mcq === r['exam.mcqCount'], publishedVersion: latest?.version ?? 0, publishedAt: latest?.created_at ?? null };
+  const latest = await deps.db.get<any>('SELECT version, created_at, questions FROM exam_versions WHERE course_id = ? ORDER BY version DESC LIMIT 1', [courseId]);
+  const live = parse<VQ[]>(latest?.questions, []);
+  const plain = (x: VQ[]) => JSON.stringify([...x].sort((a, b) => (a.id < b.id ? -1 : 1)));
+  return { count: qs.length, tf, mcq, complete: qs.length > 0, publishedCount: live.length, changed: plain(live) !== plain(qs), publishedVersion: latest?.version ?? 0, publishedAt: latest?.created_at ?? null };
 }
 
 export async function publishExam(c: Ctx, courseId: string) {
   const st = await bankStatus(c.deps, courseId);
-  if (!st.complete) throw bad('template_incomplete', `القالب يتطلب ${st.needTf} صح/خطأ و${st.needMcq} اختيار من متعدد (الحالي ${st.tf} و${st.mcq})`, st);
-  const qs = await c.deps.db.all<any>('SELECT * FROM exam_questions WHERE course_id = ? AND deleted_at IS NULL ORDER BY kind DESC, sort', [courseId]);
-  const questions: VQ[] = qs.map((q) => ({ id: q.id, kind: q.kind, text_ar: q.text_ar, text_en: q.text_en, choices: parse(q.choices, []), correct: q.correct_choice }));
+  if (!st.complete) throw bad('exam_empty', 'أضف سؤالًا واحدًا على الأقل', st);
+  const questions = await currentBank(c.deps, courseId);
   const version = st.publishedVersion + 1;
   const id = newId();
   await c.deps.db.batch([
@@ -131,7 +136,7 @@ export async function startExam(c: Ctx, courseId: string, body: any = {}) {
   } else {
     const ver = await c.deps.db.get<any>('SELECT * FROM exam_versions WHERE course_id = ? ORDER BY version DESC LIMIT 1', [courseId]);
     const r = await rules(c.deps);
-    policy = { passPct: r['exam.passPct'], resultDelayHours: r['exam.resultDelayHours'], attempts: r['exam.attempts'], tfCount: r['exam.tfCount'], mcqCount: r['exam.mcqCount'] };
+    policy = { passPct: r['exam.passPct'], resultDelayHours: r['exam.resultDelayHours'], attempts: r['exam.attempts'] };
     versionId = ver.id;
     const qs: VQ[] = parse(ver.questions, []);
     layout = shuffle(qs).map((q) => ({ q: q.id, c: fixedChoices(q).map((ch) => ch.id) }));
@@ -218,23 +223,26 @@ export async function submit(c: Ctx, id: string, body: any) {
   ]);
   if (res[0].changes) {
     const who = await c.deps.db.get<any>('SELECT u.full_name AS name, co.title_ar AS course FROM users u, courses co WHERE u.id = ? AND co.id = ?', [a.user_id, a.course_id]);
-    await notifyAdmins(c.deps, 'exam', 'اختبار جديد بانتظار الإرسال', `${who?.name ?? ''} — ${who?.course ?? ''}: ${g.passed ? 'ناجح' : 'لم يجتز'} ${Math.round(g.scorePct)}%`, `exams/${id}`);
+    await notifyUser(c.deps, a.user_id, 'exam', 'تم استلام اختبارك', 'سيتم تسليمك النتيجة فور الانتهاء من تصحيحها', `learn:${a.course_id}`, `sub:${id}`);
+    await notifyAdmins(c.deps, 'exam', g.passed ? `نجح ${who?.name ?? 'طالب'} في الاختبار` : `لم يجتز ${who?.name ?? 'طالب'} الاختبار`, `${who?.course ?? ''} — النتيجة ${Math.round(g.scorePct)}%`, `exams/${id}`);
   }
   return { ok: true, alreadySubmitted: res[0].changes === 0 };
 }
 
-/** Durable job: publishes the stored result at its time and issues the certificate once. */
+/** Durable job: publishes the stored result at its time; a pass schedules the certificate. */
 export async function publishResult(deps: Deps, attemptId: string) {
   const a = await deps.db.get<any>('SELECT * FROM exam_attempts WHERE id = ?', [attemptId]);
   if (!a || a.status !== 'submitted' || a.published_at) return;
   const now = deps.clock.now();
   if (now < a.result_available_at) throw new Error('not_due');
-  const stmts: Stmt[] = [{ sql: 'UPDATE exam_attempts SET published_at = ? WHERE id = ? AND published_at IS NULL', params: [now, attemptId] }];
-  if (a.passed) stmts.push(...(await issueCertificateStmts(deps, a, null)));
+  const certAt = a.passed ? now + (await rules(deps))['exam.certDelayHours'] * HOUR : null;
+  const stmts: Stmt[] = [{ sql: 'UPDATE exam_attempts SET published_at = ?, certificate_due_at = ? WHERE id = ? AND published_at IS NULL', params: [now, certAt, attemptId] }];
+  if (certAt) stmts.push({ sql: 'INSERT INTO jobs(id,kind,dedupe_key,run_at,payload,created_at) VALUES (?,?,?,?,?,?) ON CONFLICT(dedupe_key) DO NOTHING', params: [newId(), 'issue_certificate', `cert:${attemptId}`, certAt, JSON.stringify({ attemptId }), now] });
   await deps.db.batch(stmts);
   const course = await deps.db.get<any>('SELECT title_ar FROM courses WHERE id = ?', [a.course_id]);
-  await notifyUser(deps, a.user_id, 'result', a.passed ? 'نتيجة الاختبار: ناجح 🎉' : 'نتيجة الاختبار النهائي', `ظهرت نتيجة اختبار «${course?.title_ar ?? ''}»`, `result:${attemptId}`, `res:${attemptId}`);
-  if (a.passed) await notifyAdmins(deps, 'certificate', 'شهادة جديدة', course?.title_ar ?? '', `students/${a.user_id}`);
+  const pct = `${Math.round(a.score_pct)}%`, title = course?.title_ar ?? '';
+  await notifyUser(deps, a.user_id, 'result', a.passed ? `مبروك لقد نجحت 🥳 نتيجتك ${pct}` : `نتيجة اختبارك: ${pct}`,
+    a.passed ? `اجتزت اختبار «${title}». نفخر بك!` : `لم تجتز اختبار «${title}» هذه المرة. راجع أخطاءك وواصل التعلّم، فالاستمرار والاجتهاد يصنعان الفرق وأنت قادر على النجاح`, `result:${attemptId}`, `res:${attemptId}`);
 }
 
 /** Every question of an attempt with the student's answer next to the right one. */
@@ -250,7 +258,7 @@ function reviewOf(a: any, questions: VQ[]) {
 // ── Admin: submitted exams and when each result goes out ──
 
 const ATTEMPT_COLS = `a.id, a.attempt_no AS attemptNo, a.correct_count AS correct, json_array_length(a.layout) AS total, a.score_pct AS scorePct, a.passed, a.submitted_at AS submittedAt,
-  a.result_available_at AS availableAt, a.published_at AS publishedAt, a.released_by AS releasedBy, u.id AS userId, u.full_name AS name, u.public_id AS publicId, co.id AS courseId, co.title_ar AS course`;
+  a.result_available_at AS availableAt, a.certificate_due_at AS certificateDueAt, a.published_at AS publishedAt, a.released_by AS releasedBy, u.id AS userId, u.full_name AS name, u.public_id AS publicId, co.id AS courseId, co.title_ar AS course`;
 
 export async function listAttempts(c: Ctx) {
   const done = c.url.searchParams.get('status') === 'sent';
@@ -287,17 +295,12 @@ export async function resultView(c: Ctx, id: string) {
   if (!a.published_at) return { published: false };
   const policy = parse<ExamPolicy>(a.policy, null as any);
   const base = { published: true, attemptNo: a.attempt_no, correct: a.correct_count, total: parse<any[]>(a.layout, []).length, scorePct: a.score_pct, passed: !!a.passed };
+  const ver = await c.deps.db.get<any>('SELECT questions FROM exam_versions WHERE id = ?', [a.exam_version_id]);
+  const review = reviewOf(a, parse<VQ[]>(ver.questions, []));
   if (a.passed) {
     const cert = await c.deps.db.get<any>("SELECT code FROM certificates WHERE attempt_id = ? AND status = 'valid'", [id]);
-    return { ...base, certificateCode: cert?.code ?? null };
+    return { ...base, review, certificateCode: cert?.code ?? null };
   }
   const state = await examState(c.deps, c.user!.id, a.course_id);
-  const finalFail = a.attempt_no >= policy.attempts;
-  // After the first failure the student reviews every question with the correct answer.
-  let review: any[] | null = null;
-  if (!finalFail) {
-    const ver = await c.deps.db.get<any>('SELECT questions FROM exam_versions WHERE id = ?', [a.exam_version_id]);
-    review = reviewOf(a, parse<VQ[]>(ver.questions, []));
-  }
-  return { ...base, finalFail, canRetake: state.state === 'failed_can_retake', review };
+  return { ...base, finalFail: a.attempt_no >= policy.attempts, canRetake: state.state === 'failed_can_retake', review };
 }

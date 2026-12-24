@@ -4,10 +4,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shuela_ui/shuela_ui.dart';
 import '../core/app_state.dart';
-import 'course.dart';
+import '../core/downloads.dart';
+import 'checkout.dart';
+import 'download_ui.dart';
 import 'exam.dart';
 import 'home.dart';
 import 'player.dart';
+import 'reviews.dart';
 
 class LearnScreen extends StatefulWidget {
   const LearnScreen({super.key, required this.courseId, this.resumeLessonId});
@@ -99,7 +102,10 @@ class _LearnScreenState extends State<LearnScreen> {
               )),
             ],
             const SizedBox(height: 18),
-            Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 10), child: Text(s.t('learn.course_lessons'), style: context.tt.titleLarge?.copyWith(fontSize: 19))),
+            Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 10), child: Row(children: [
+              Expanded(child: Text(s.t('learn.course_lessons'), style: context.tt.titleLarge?.copyWith(fontSize: 19))),
+              if (active && app.visible('player.download_btn')) CourseDownloadButton(courseId: widget.courseId, lessonIds: [for (final l in _lessons) if (l['hasVideo'] == true) l['id'] as String]),
+            ])),
             for (final sec in sections) ...[
               if (sections.length > 1) Padding(padding: const EdgeInsets.fromLTRB(4, 4, 4, 10), child: Text(s.pick(sec['title']), style: TextStyle(color: context.cs.primary, fontWeight: FontWeight.w800, fontSize: 15))),
               for (final l in ((sec['lessons'] as List?) ?? const []).cast<Map>())
@@ -107,6 +113,10 @@ class _LearnScreenState extends State<LearnScreen> {
             ],
             const SizedBox(height: 8),
             Reveal(delayMs: 100, child: _ExamCard(courseId: widget.courseId, exam: _exam, onChanged: _load)),
+            if (app.visible('course.reviews')) ...[
+              const SizedBox(height: 14),
+              Reveal(delayMs: 140, child: ReviewComposer(courseId: widget.courseId, mine: d['myReview'] as Map?, allowed: active || d['myReview'] != null, title: s.t('learn.rate_title'), onSent: _load)),
+            ],
           ],
         ),
       ),
@@ -209,7 +219,8 @@ class _LessonRow extends StatelessWidget {
                   Text(s.pick(lesson['title']), maxLines: 2, overflow: TextOverflow.ellipsis, style: context.tt.titleMedium?.copyWith(fontSize: 15.5, height: 1.4)),
                   if (short.isNotEmpty) ...[const SizedBox(height: 3), Text(short, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.pal.muted, fontSize: 12.5, height: 1.5))],
                 ])),
-                if (!enabled) Icon(Icons.lock_outline_rounded, size: 18, color: context.pal.muted),
+                if (!enabled) Icon(Icons.lock_outline_rounded, size: 18, color: context.pal.muted)
+                else ListenableBuilder(listenable: Downloads.I, builder: (context, _) => Downloads.I.state(lesson['id'] as String) == Saved.done ? Icon(Icons.download_done_rounded, size: 18, color: context.pal.success) : const SizedBox.shrink()),
               ]),
             ),
           ),
@@ -235,8 +246,8 @@ class _ExamCard extends StatelessWidget {
       'in_progress' => (Icons.edit_note_rounded, s.t('learn.exam_running'), s.t('learn.resume_exam')),
       'frozen' => (Icons.ac_unit_rounded, s.t('exam.frozen'), null),
       'awaiting_result' => (Icons.check_circle_rounded, s.t('learn.awaiting_result'), null),
-      'passed' => (Icons.workspace_premium_rounded, s.t('exam.passed'), s.t('exam.view_certificate')),
-      'failed_can_retake' => (Icons.replay_rounded, s.t('exam.failed'), s.t('exam.retake')),
+      'passed' => (Icons.workspace_premium_rounded, s.t('exam.passed'), s.t('learn.view_result')),
+      'failed_can_retake' => (Icons.replay_rounded, s.t('exam.failed'), s.t('learn.view_result')),
       'failed_final' => (Icons.info_outline_rounded, s.t('exam.final_fail'), s.t('learn.view_result')),
       _ => (Icons.workspace_premium_outlined, exam?['reason'] == 'expired' ? s.t('learn.expired_banner') : s.t('learn.exam_locked'), null),
     };
@@ -260,6 +271,10 @@ class _ExamCard extends StatelessWidget {
             await openExamFlow(context, courseId, exam!);
             onChanged();
           }),
+        ],
+        if (st == 'failed_can_retake') ...[
+          const SizedBox(height: 9),
+          SoftButton(label: s.t('exam.retake'), height: 48, leading: const Icon(Icons.replay_rounded), onPressed: () async { await retakeExam(context, courseId); onChanged(); }),
         ],
       ]),
     );

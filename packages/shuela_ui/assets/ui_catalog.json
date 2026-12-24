@@ -555,8 +555,8 @@
   },
   "checkout.upload_receipt": {
    "screen": "checkout",
-   "ar": "تم التحويل، رفع السند",
-   "en": "Transferred — upload receipt",
+   "ar": "اضغط هنا لرفع السند",
+   "en": "Tap here to upload the receipt",
    "max": 300
   },
   "checkout.pick_receipt": {
@@ -591,8 +591,8 @@
   },
   "checkout.no_methods": {
    "screen": "checkout",
-   "ar": "لا توجد وسائل دفع متاحة لهذه العملة حاليًا",
-   "en": "No payment methods for this currency yet",
+   "ar": "لا توجد وسائل دفع متاحة حاليًا",
+   "en": "No payment methods right now",
    "max": 300
   },
   "checkout.reupload_needed": {
@@ -603,8 +603,8 @@
   },
   "checkout.rejected": {
    "screen": "checkout",
-   "ar": "تم رفض الطلب",
-   "en": "Order rejected",
+   "ar": "تم رفض عملية الدفع. يمكنك الاشتراك من جديد",
+   "en": "The payment was rejected. You can subscribe again",
    "max": 300
   },
   "learn.title": {
@@ -693,14 +693,8 @@
   },
   "player.download": {
    "screen": "player",
-   "ar": "تنزيل",
-   "en": "Download",
-   "max": 300
-  },
-  "player.download_unavailable": {
-   "screen": "player",
-   "ar": "التنزيل للمشاهدة دون اتصال يتطلب ترخيص Widevine المحمي، وسيتاح بعد تفعيله من الإدارة",
-   "en": "Offline viewing needs a protected Widevine licence and will be enabled once configured",
+   "ar": "تنزيل داخل التطبيق",
+   "en": "Download in the app",
    "max": 300
   },
   "player.speed": {
@@ -1417,12 +1411,6 @@
    "en": "Training courses",
    "max": 160
   },
-  "farouq.cta": {
-   "screen": "home",
-   "ar": "تحدّث مع فاروق",
-   "en": "Talk to Farouq",
-   "max": 160
-  },
   "account.theme_day": {
    "screen": "account",
    "ar": "وضع النهار",
@@ -1493,30 +1481,6 @@
    "screen": "home",
    "ar": "قيد المراجعة",
    "en": "In review",
-   "max": 160
-  },
-  "farouq.bubble_ask": {
-   "screen": "farouq",
-   "ar": "اسأل الأستاذ فاروق",
-   "en": "Ask Mr. Farouq",
-   "max": 160
-  },
-  "farouq.bubble_courses": {
-   "screen": "farouq",
-   "ar": "استفسر عن الدورات",
-   "en": "Ask about the courses",
-   "max": 160
-  },
-  "farouq.drop_here": {
-   "screen": "farouq",
-   "ar": "أفلته هنا لإخفائه",
-   "en": "Drop here to hide",
-   "max": 160
-  },
-  "farouq.hidden_hint": {
-   "screen": "farouq",
-   "ar": "تجد فاروق دائمًا في الزر أسفل الدورات",
-   "en": "You can always find Farouq in the button below the courses",
    "max": 160
   },
   "farouq.general": {
@@ -1752,6 +1716,138 @@
    "ar": "إجاباتك محفوظة، أكمل من حيث توقفت",
    "en": "Your answers are saved; continue where you stopped",
    "max": 160
+  },
+  "checkout.method_soon": {
+   "screen": "checkout",
+   "ar": "بيانات التحويل لهذه الطريقة قيد الإضافة. اختر طريقة أخرى أو تواصل معنا",
+   "en": "Transfer details for this method are being added. Choose another or contact us",
+   "max": 160
+  },
+  "checkout.choose_method": {
+   "screen": "checkout",
+   "ar": "اختر طريقة الدفع أولًا",
+   "en": "Choose a payment method first",
+   "max": 160
+  },
+  "checkout.transfer_details": {
+   "screen": "checkout",
+   "ar": "بيانات التحويل",
+   "en": "Transfer details",
+   "max": 160
+  },
+  "home.rejected": {
+   "screen": "home",
+   "ar": "تم رفض عملية الدفع",
+   "en": "Payment rejected",
+   "max": 160
+  },
+  "player.downloaded": {
+   "screen": "player",
+   "ar": "محفوظ داخل التطبيق",
+   "en": "Saved in the app",
+   "max": 160
+  },
+  "player.downloading": {
+   "screen": "player",
+   "ar": "جارٍ التنزيل…",
+   "en": "Downloading…",
+   "max": 160
+  },
+  "player.download_failed": {
+   "screen": "player",
+   "ar": "تعذّر التنزيل، اضغط للمتابعة",
+   "en": "Download stopped, tap to continue",
+   "max": 160
+  },
+  "player.download_remove": {
+   "screen": "player",
+   "ar": "هل تريد حذف الدرس المحفوظ من التطبيق؟",
+   "en": "Remove the saved lesson from the app?",
+   "max": 160
+  },
+  "player.download_note": {
+   "screen": "player",
+   "ar": "يُحفظ داخل التطبيق فقط ويُشاهد دون إنترنت",
+   "en": "Kept inside the app only, watch without internet",
+   "max": 160
+  },
+  "player.offline_expired": {
+   "screen": "player",
+   "ar": "اتصل بالإنترنت لتأكيد اشتراكك ثم شاهد الدرس",
+   "en": "Go online to confirm your subscription, then watch",
+   "max": 160
+  },
+  "player.no_space": {
+   "screen": "player",
+   "ar": "لا توجد مساحة كافية في الهاتف",
+   "en": "Not enough space on the phone",
+   "max": 160
+  },
+  "learn.download_all": {
+   "screen": "learn",
+   "ar": "تنزيل الدورة كاملة",
+   "en": "Download the whole course",
+   "max": 160
+  },
+  "learn.downloaded_all": {
+   "screen": "learn",
+   "ar": "الدورة محفوظة داخل التطبيق",
+   "en": "The course is saved in the app",
+   "max": 160
+  },
+  "learn.download_stop": {
+   "screen": "learn",
+   "ar": "إيقاف التنزيل",
+   "en": "Stop downloading",
+   "max": 160
+  },
+  "learn.rate_title": {
+   "screen": "learn",
+   "ar": "قيّم الدورة",
+   "en": "Rate the course",
+   "max": 160
+  },
+  "learn.rate_thanks": {
+   "screen": "learn",
+   "ar": "تقييمك منشور، ويمكنك تعديله",
+   "en": "Your review is published; you can edit it",
+   "max": 160
+  },
+  "course.review_edited": {
+   "screen": "course",
+   "ar": "تم حفظ تقييمك",
+   "en": "Your review was saved",
+   "max": 160
+  },
+  "exam.passed_intro": {
+   "screen": "exam",
+   "ar": "مبروك لقد نجحت 🥳",
+   "en": "Congratulations, you passed 🥳",
+   "max": 160
+  },
+  "exam.failed_intro": {
+   "screen": "exam",
+   "ar": "للأسف لم تجتز الاختبار 😢",
+   "en": "Sadly, you did not pass 😢",
+   "max": 160
+  },
+  "exam.your_answers": {
+   "screen": "exam",
+   "ar": "إجاباتك",
+   "en": "Your answers",
+   "max": 160
+  },
+  "exam.correct_count": {
+   "screen": "exam",
+   "ar": "إجابة صحيحة",
+   "en": "correct answers",
+   "max": 160
+  },
+  "exam.failed_note": {
+   "screen": "exam",
+   "ar": "لا تتوقف هنا: راجع الدروس وحاول من جديد، فالاجتهاد يصنع الفرق",
+   "en": "Keep going: review the lessons and try again",
+   "max": 160
   }
  },
  "elements": [
@@ -1789,18 +1885,6 @@
    "minAppVersion": 1,
    "canHide": false,
    "editor": "courses"
-  },
-  {
-   "id": "home.farouq",
-   "screen": "home",
-   "type": "section",
-   "label": {
-    "ar": "زر «تحدّث مع فاروق»",
-    "en": "Talk to Farouq button"
-   },
-   "minAppVersion": 1,
-   "canHide": true,
-   "editor": "farouq"
   },
   {
    "id": "home.notifications_btn",
@@ -1928,17 +2012,6 @@
    "label": {
     "ar": "تنزيل",
     "en": "Download"
-   },
-   "minAppVersion": 1,
-   "canHide": true
-  },
-  {
-   "id": "home.farouq_float",
-   "screen": "home",
-   "type": "widget",
-   "label": {
-    "ar": "زر فاروق العائم",
-    "en": "Farouq floating button"
    },
    "minAppVersion": 1,
    "canHide": true
@@ -2132,6 +2205,24 @@
     "min version"
    ],
    "exceptions": []
+  },
+  {
+   "id": "nav",
+   "ar": "الشريط السفلي",
+   "en": "Bottom bar",
+   "editable": [
+    "texts"
+   ],
+   "exceptions": []
+  },
+  {
+   "id": "level",
+   "ar": "مستويات الدورات",
+   "en": "Course levels",
+   "editable": [
+    "texts"
+   ],
+   "exceptions": []
   }
  ],
  "rules": {
@@ -2162,22 +2253,6 @@
    "ar": "نسبة مشاهدة الفيديو ليُحسب مكتملًا (تفتح الاختبار)",
    "en": "Video % that counts as watched (opens the exam)"
   },
-  "exam.tfCount": {
-   "type": "int",
-   "default": 10,
-   "min": 0,
-   "max": 50,
-   "ar": "عدد أسئلة صح/خطأ",
-   "en": "True/false questions"
-  },
-  "exam.mcqCount": {
-   "type": "int",
-   "default": 15,
-   "min": 0,
-   "max": 50,
-   "ar": "عدد أسئلة الاختيار",
-   "en": "Multiple-choice questions"
-  },
   "exam.passPct": {
    "type": "int",
    "default": 70,
@@ -2201,6 +2276,14 @@
    "max": 168,
    "ar": "تأخير إظهار النتيجة (ساعات)",
    "en": "Result delay (hours)"
+  },
+  "exam.certDelayHours": {
+   "type": "int",
+   "default": 72,
+   "min": 0,
+   "max": 720,
+   "ar": "تأخير تسليم الشهادة بعد النتيجة (ساعات)",
+   "en": "Certificate delay after the result (hours)"
   },
   "farouq.dailyMessages": {
    "type": "int",

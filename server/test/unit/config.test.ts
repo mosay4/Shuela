@@ -11,7 +11,7 @@ test('catalog defaults follow the spec', () => {
   assert.equal(r['subscription.defaultDays'], 30);
   assert.equal(r['completion.thresholdPct'], 25);
   assert.equal(r['exam.passPct'], 70);
-  assert.equal(r['exam.tfCount'] + r['exam.mcqCount'], 25);
+  assert.deepEqual([r['exam.resultDelayHours'], r['exam.certDelayHours']], [24, 72]);
   assert.equal(r['exam.resultDelayHours'], 24);
   assert.equal(r['exam.attempts'], 2);
 });
@@ -20,7 +20,7 @@ test('rejects unknown keys, out-of-range rules, hidden required exits and broken
   const errs = validateDoc(cat, {
     texts: { ar: { 'nope.key': 'x', 'home.subscribe': '' } },
     rules: { 'exam.passPct': 150 },
-    elements: { 'account.support': { hidden: true }, 'home.farouq': { action: 'run_code' }, 'account.about': { action: 'open_page', target: 'missing' } },
+    elements: { 'account.support': { hidden: true }, 'player.save_btn': { action: 'run_code' }, 'account.about': { action: 'open_page', target: 'missing' } },
     homeOrder: ['home.banners', 'home.farouq'],
     theme: { 'light.primary': '#FF0000', fontFamily: 'Comic' },
   });

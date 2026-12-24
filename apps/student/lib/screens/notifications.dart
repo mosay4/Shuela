@@ -14,7 +14,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Object? _err;
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() { super.initState(); AppState.I.noteTick.addListener(_load); _load(); }
+
+  @override
+  void dispose() { AppState.I.noteTick.removeListener(_load); super.dispose(); }
 
   Future<void> _load() async {
     try {

@@ -69,6 +69,8 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
+Future<void>? _googleReady;
+
 class _LoginScreenState extends State<LoginScreen> {
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
@@ -98,12 +100,14 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _google() async {
     final app = AppState.I;
+    if (app.authConfig['googleEnabled'] != true) { setState(() => _gBusy = true); await app.loadAuthConfig(); if (!mounted) return; setState(() => _gBusy = false); }
     final cfg = app.authConfig;
     if (cfg['googleEnabled'] != true) { showToast(context, context.t('auth.google_not_ready')); return; }
     setState(() => _gBusy = true);
     try {
       final g = GoogleSignIn.instance;
-      await g.initialize(serverClientId: cfg['googleServerClientId'] as String?);
+      // The plugin accepts one initialisation per run of the app.
+      await (_googleReady ??= g.initialize(serverClientId: cfg['googleServerClientId'] as String?).catchError((Object e) { _googleReady = null; throw e; }));
       final acc = await g.authenticate();
       final idToken = acc.authentication.idToken;
       _lastIdToken = idToken;
@@ -119,6 +123,7 @@ class _LoginScreenState extends State<LoginScreen> {
         await _handleAuthError(context, e);
       }
     } on GoogleSignInException catch (e) {
+      debugPrint('google: ${e.code} ${e.description}');
       if (mounted && e.code != GoogleSignInExceptionCode.canceled) showToast(context, context.t('common.error'));
     } catch (e) {
       if (mounted) await _handleAuthError(context, e);

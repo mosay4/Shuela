@@ -39,9 +39,11 @@ test('full journey: guest browses → registers → buys → approved → watche
   await call(w, 'POST', `/api/v1/attempts/${at.json.id}/submit`, { token: s.token, body: { answers: await answers(w, at.json.id, 23) } });
   w.clock.advance(24 * HOUR);
   await w.app.tick();
+  w.clock.advance(72 * HOUR);
+  await w.app.tick();
   const certs = await call(w, 'GET', '/api/v1/certificates', { token: s.token });
   const det = await call(w, 'GET', `/api/v1/certificates/${certs.json.items[0].code}`, { token: s.token });
-  assert.equal(det.json.verifyUrl, `https://test.shuela/verify/${certs.json.items[0].code}`);
+  assert.match(det.json.verifyUrl, /^https:\/\/cert\.test\/c\/\?k=[\w-]+\.[\w-]{86}$/);
   assert.equal((await call(w, 'GET', `/api/v1/public/certificates/${certs.json.items[0].code}`)).json.holderName, 'طالب رقم ' + s.n + ' محمد علي');
   const dash = await call(w, 'GET', '/api/v1/admin/dashboard', { token: a });
   assert.equal(dash.json.certificates, 1);

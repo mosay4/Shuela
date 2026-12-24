@@ -1,7 +1,8 @@
 // Final exam: name confirmation → two questions a page with every choice in its fixed place (true over
 // false, A-B-C-D; answers autosaved) → submit → a plain «we will tell you» page with no timer →
-// once the administration publishes: pass (certificate) / fail (review + retake).
+// once the result is out: a short greeting, the score on a round gauge, then every answer beside the right one.
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shuela_ui/shuela_ui.dart';
 import '../core/app_state.dart';
@@ -10,24 +11,25 @@ import 'certificates.dart';
 Future<void> openExamFlow(BuildContext context, String courseId, Map<String, dynamic> exam) async {
   final st = exam['state'] as String?;
   final app = AppState.I;
-  final s = context.s;
   switch (st) {
     case 'in_progress':
       await go(context, ExamScreen(attemptId: exam['attemptId'] as String));
     case 'awaiting_result':
     case 'failed_final':
-      await go(context, ResultScreen(attemptId: exam['attemptId'] as String));
-    case 'passed':
-      final code = exam['certificateCode'] as String?;
-      if (code != null) { await go(context, CertificateScreen(code: code)); } else { await go(context, ResultScreen(attemptId: exam['attemptId'] as String)); }
     case 'failed_can_retake':
-      final ok = await confirmDialog(context, title: s.t('exam.retake'), message: s.t('exam.retake_confirm'), confirm: s.t('exam.retake'), cancel: s.t('common.cancel'));
-      if (ok && context.mounted) await _start(context, courseId);
+    case 'passed':
+      await go(context, ResultScreen(attemptId: exam['attemptId'] as String));
     case 'ready':
       final name = (app.me?['fullName'] as String?) ?? '';
       final ok = app.me?['nameConfirmed'] == true || await _confirmName(context, name);
       if (ok && context.mounted) await _start(context, courseId);
   }
+}
+
+Future<void> retakeExam(BuildContext context, String courseId) async {
+  final s = context.s;
+  final ok = await confirmDialog(context, title: s.t('exam.retake'), message: s.t('exam.retake_confirm'), confirm: s.t('exam.retake'), cancel: s.t('common.cancel'));
+  if (ok && context.mounted) await _start(context, courseId);
 }
 
 Future<bool> _confirmName(BuildContext context, String name) async {
@@ -267,6 +269,8 @@ class ResultScreen extends StatefulWidget {
 class _ResultScreenState extends State<ResultScreen> {
   Map<String, dynamic>? _r;
   Object? _err;
+  bool _intro = true;
+  Timer? _t;
 
   @override
   void initState() {
@@ -274,12 +278,18 @@ class _ResultScreenState extends State<ResultScreen> {
     _load();
   }
 
+  @override
+  void dispose() { _t?.cancel(); super.dispose(); }
+
   Future<void> _load() async {
     try {
       final r = await AppState.I.api.get('/api/v1/attempts/${widget.attemptId}/result');
       if (!mounted) return;
       setState(() { _r = (r as Map).cast<String, dynamic>(); _err = null; });
-      if (r['published'] == true && r['passed'] == true) Sounds.play(Tone.success);
+      if (r['published'] == true) {
+        if (r['passed'] == true) Sounds.play(Tone.success);
+        _t = Timer(const Duration(milliseconds: 2600), _show);
+      }
     } catch (e) { if (mounted) setState(() => _err = e); }
   }
 
@@ -306,36 +316,95 @@ class _ResultScreenState extends State<ResultScreen> {
           SoftButton(label: s.t('exam.back_to_course'), onPressed: () => Navigator.maybePop(context)),
         ]))),
       );
+    } else if (_intro) {
+      return _ResultIntro(passed: r['passed'] == true, onSkip: _show);
     } else {
       final passed = r['passed'] == true;
       final review = ((r['review'] as List?) ?? const []).cast<Map>();
-      body = ListView(padding: const EdgeInsets.fromLTRB(20, 10, 20, 40), children: [
-        Reveal(child: Center(child: TweenAnimationBuilder<double>(
-          tween: Tween(begin: 0, end: 1), duration: const Duration(milliseconds: 900), curve: Curves.elasticOut,
-          builder: (_, v, child) => Transform.scale(scale: v, child: child),
-          child: Container(width: 120, height: 120, decoration: BoxDecoration(shape: BoxShape.circle, color: (passed ? context.pal.success : context.pal.muted).withValues(alpha: 0.12)), child: Center(child: passed ? const FlameLogo(height: 64) : Icon(Icons.sentiment_neutral_rounded, size: 56, color: context.pal.muted))),
-        ))),
+      body = ListView(padding: const EdgeInsets.fromLTRB(20, 14, 20, 40), children: [
+        Center(child: ScoreGauge(pct: ((r['scorePct'] as num?) ?? 0).toDouble())),
+        const SizedBox(height: 16),
+        Text('${r['correct']} ${s.t('exam.of')} ${r['total']} ${s.t('exam.correct_count')}', textAlign: TextAlign.center, style: context.tt.titleMedium),
+        if (!passed) Padding(padding: const EdgeInsets.only(top: 6), child: Text(s.t('exam.failed_note'), textAlign: TextAlign.center, style: TextStyle(color: context.pal.muted, height: 1.6))),
         const SizedBox(height: 18),
-        Text(passed ? s.t('exam.passed') : (r['finalFail'] == true ? s.t('exam.final_fail') : s.t('exam.failed')), textAlign: TextAlign.center, style: context.tt.titleLarge?.copyWith(height: 1.6)),
-        const SizedBox(height: 14),
-        Center(child: GlassCard(padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16), child: Column(children: [
-          Text(s.t('exam.your_score'), style: TextStyle(color: context.pal.muted)),
-          CountUp(value: (r['scorePct'] as num?) ?? 0, format: (n) => '${n.round()}%', style: TextStyle(fontSize: 44, fontWeight: FontWeight.w800, color: passed ? context.pal.success : context.cs.onSurface)),
-          Text('${r['correct']} / ${r['total']}', style: TextStyle(color: context.pal.muted, fontWeight: FontWeight.w700)),
-        ]))),
-        const SizedBox(height: 20),
-        if (passed && r['certificateCode'] != null) PrimaryButton(label: s.t('exam.view_certificate'), icon: Icons.workspace_premium_rounded, onPressed: () => Navigator.of(context).pushReplacement(shuelaRoute(CertificateScreen(code: r['certificateCode'] as String)))),
-        if (r['canRetake'] == true) PrimaryButton(label: s.t('exam.retake'), icon: Icons.replay_rounded, onPressed: () => Navigator.maybePop(context)),
+        if (passed && r['certificateCode'] != null) PrimaryButton(label: s.t('exam.view_certificate'), icon: Icons.workspace_premium_rounded, onPressed: () => go(context, CertificateScreen(code: r['certificateCode'] as String))),
         if (review.isNotEmpty) ...[
-          SectionTitle(s.t('exam.review'), padding: const EdgeInsets.only(top: 24, bottom: 10)),
-          for (var i = 0; i < review.length; i++) _ReviewItem(n: i + 1, q: review[i]),
+          SectionTitle(s.t('exam.your_answers'), padding: const EdgeInsets.only(top: 18, bottom: 10)),
+          for (var i = 0; i < review.length; i++) Reveal(delayMs: 50 * i.clamp(0, 6), child: _ReviewItem(n: i + 1, q: review[i])),
         ],
       ]);
     }
     return Scaffold(appBar: ShuelaTopBar(title: s.t('exam.title')), body: AnimatedSwitcher(duration: const Duration(milliseconds: 400), child: KeyedSubtree(key: ValueKey(r?['published']), child: body)));
   }
+
+  void _show() { _t?.cancel(); if (mounted && _intro) setState(() => _intro = false); }
 }
 
+/// «مبروك لقد نجحت 🥳» / «للأسف لم تجتز الاختبار 😢»: rises softly, then gives way to the score. A tap skips it.
+class _ResultIntro extends StatelessWidget {
+  const _ResultIntro({required this.passed, required this.onSkip});
+  final bool passed;
+  final VoidCallback onSkip;
+  @override
+  Widget build(BuildContext context) {
+    final text = context.t(passed ? 'exam.passed_intro' : 'exam.failed_intro');
+    final emoji = passed ? '🥳' : '😢';
+    final words = text.replaceAll(emoji, '').trim();
+    final color = passed ? context.pal.success : context.cs.primary;
+    return Scaffold(body: GestureDetector(
+      behavior: HitTestBehavior.opaque, onTap: onSkip,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1), duration: const Duration(milliseconds: 2600),
+        builder: (context, v, _) {
+          double part(double a, double b, [Curve c = Curves.easeOutCubic]) => c.transform(((v - a) / (b - a)).clamp(0.0, 1.0));
+          final leave = part(0.86, 1, Curves.easeIn);
+          return Opacity(opacity: 1 - leave, child: Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Transform.scale(scale: part(0, 0.28, Curves.easeOutBack), child: Container(
+              width: 150, height: 150, alignment: Alignment.center,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: color.withValues(alpha: 0.1), boxShadow: [BoxShadow(color: color.withValues(alpha: 0.18 * part(0.1, 0.5)), blurRadius: 60, spreadRadius: 6)]),
+              child: Text(emoji, style: const TextStyle(fontSize: 74, height: 1.2)),
+            )),
+            const SizedBox(height: 26),
+            Opacity(opacity: part(0.16, 0.36), child: Transform.translate(offset: Offset(0, 22 * (1 - part(0.16, 0.42))), child: Text(words, textAlign: TextAlign.center, style: context.tt.headlineSmall?.copyWith(fontSize: 27, fontWeight: FontWeight.w800, height: 1.5)))),
+          ]))));
+        },
+      ),
+    ));
+  }
+}
+
+/// Red near zero, green near a hundred.
+Color scoreColor(double pct) => HSVColor.fromAHSV(1, (pct.clamp(0, 100) * 1.38), 0.84, 0.74 + (pct > 35 && pct < 65 ? 0.12 : 0)).toColor();
+
+class ScoreGauge extends StatelessWidget {
+  const ScoreGauge({super.key, required this.pct, this.size = 196});
+  final double pct, size;
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: pct), duration: const Duration(milliseconds: 1700), curve: Curves.easeOutCubic,
+        builder: (context, v, _) => SizedBox(width: size, height: size, child: CustomPaint(
+          painter: _GaugePainter(v / 100, scoreColor(v), context.cs.onSurface.withValues(alpha: 0.08)),
+          child: Center(child: Text('${v.round()}%', textDirection: TextDirection.ltr, style: TextStyle(fontSize: size * 0.255, height: 1.1, fontWeight: FontWeight.w800, color: scoreColor(v), fontFeatures: const [FontFeature.tabularFigures()]))),
+        )),
+      );
+}
+
+class _GaugePainter extends CustomPainter {
+  _GaugePainter(this.v, this.color, this.track);
+  final double v;
+  final Color color, track;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width * 0.085, r = Rect.fromLTWH(w / 2, w / 2, size.width - w, size.height - w);
+    final p = Paint()..style = PaintingStyle.stroke..strokeWidth = w..strokeCap = StrokeCap.round;
+    canvas.drawArc(r, 0, math.pi * 2, false, p..color = track);
+    if (v > 0) canvas.drawArc(r, -math.pi / 2, math.pi * 2 * v, false, p..color = color);
+  }
+  @override
+  bool shouldRepaint(_GaugePainter o) => o.v != v || o.color != color;
+}
+
+/// The question with all its choices: the right one in green, a wrong pick in red.
 class _ReviewItem extends StatelessWidget {
   const _ReviewItem({required this.n, required this.q});
   final int n;
@@ -344,19 +413,30 @@ class _ReviewItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = context.s;
     final choices = ((q['choices'] as List?) ?? const []).cast<Map>();
-    String label(String? id) => id == null ? '—' : s.pick(choices.firstWhere((c) => c['id'] == id, orElse: () => const {}));
     final ok = q['answer'] == q['correct'];
+    const bad = Color(0xFFC62828);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
-      child: GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      child: GlassCard(color: context.isDark ? null : Colors.white, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(ok ? Icons.check_circle_rounded : Icons.cancel_rounded, color: ok ? context.pal.success : context.pal.notice, size: 22),
+          Icon(ok ? Icons.check_circle_rounded : Icons.cancel_rounded, color: ok ? context.pal.success : bad, size: 22),
           const SizedBox(width: 10),
-          Expanded(child: Text('$n. ${s.pick(q['text'])}', style: context.tt.titleSmall?.copyWith(height: 1.6))),
+          Expanded(child: Text('$n. ${s.pick(q['text'])}', style: context.tt.titleSmall?.copyWith(height: 1.6, fontWeight: FontWeight.w800))),
         ]),
-        const SizedBox(height: 8),
-        Text('${s.t('exam.your_answer')}: ${label(q['answer'] as String?)}', style: TextStyle(color: ok ? context.pal.success : context.pal.notice, fontWeight: FontWeight.w700)),
-        if (!ok) Text('${s.t('exam.correct_answer')}: ${label(q['correct'] as String?)}', style: TextStyle(color: context.pal.success, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 10),
+        for (final c in choices) () {
+          final right = c['id'] == q['correct'], mine = c['id'] == q['answer'];
+          final color = right ? context.pal.success : mine ? bad : null;
+          return Container(
+            margin: const EdgeInsets.only(bottom: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(color: color?.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12), border: Border.all(color: color ?? context.pal.border)),
+            child: Row(children: [
+              Expanded(child: Text(s.pick(c), style: TextStyle(fontWeight: FontWeight.w700, height: 1.5, color: color))),
+              if (right || mine) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: Text(right ? s.t('exam.correct_answer') : s.t('exam.your_answer'), style: TextStyle(color: color, fontSize: 11.5, fontWeight: FontWeight.w800))),
+            ]),
+          );
+        }(),
       ])),
     );
   }
