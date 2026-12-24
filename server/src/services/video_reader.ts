@@ -17,7 +17,7 @@ export interface Line { sec: number; text: string }
 const stamp = (s: number) => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = Math.floor(s % 60); const p = (n: number) => String(n).padStart(2, '0'); return h ? `[${p(h)}:${p(m)}:${p(x)}]` : `[${p(m)}:${p(x)}]`; };
 
 /** Phrases the speech model invents over music or silence. */
-const INVENTED = /(اشترك\S* (في|ب) ?(تلك |هذه )?(ال)?(قناة|حلقة)|ترجمة نانسي|شكرا? (على|لل)? ?(ال)?مشاهدة|المترجم للقناة|subtitles? by|thanks for watching)/i;
+const INVENTED = /(اشترك\S* (في|ب) ?(تلك |هذه )?(ال)?(قناة|حلقة)|ترجمة نانسي|شكرا? (على|لل)? ?(ال)?مشاهدة|المترجم للقناة|subtitles? by|thank(s| you)( so much| very much)? for (watching|listening))/i;
 
 /** Removes invented and looping lines, then joins short pieces into readable ones (~20 s). */
 export function cleanSpeech(lines: Line[]): Line[] {
