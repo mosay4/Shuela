@@ -8,7 +8,7 @@ import '../core/state.dart';
 import '../ui/kit.dart';
 
 final _api = AdminState.I.api;
-const _homeSections = ['home.banners', 'home.courses'];
+const _homeSections = ['home.banners', 'home.courses', 'home.tools'];
 
 class ControlCentreScreen extends StatefulWidget {
   const ControlCentreScreen({super.key});
@@ -106,7 +106,7 @@ class _ControlCentreScreenState extends State<ControlCentreScreen> with SingleTi
         ]),
         body: cat == null
             ? (_err != null ? StateView(kind: StateKind.error, message: '$_err', actionLabel: context.L('إعادة المحاولة', 'Retry'), onAction: _load) : const Center(child: LoadingDots()))
-            : Column(children: [
+            : SafeArea(top: false, child: Column(children: [
                 TabBar(controller: _tabs, isScrollable: true, tabAlignment: TabAlignment.start, indicatorColor: context.cs.primary, labelColor: context.cs.primary, tabs: [
                   Tab(text: context.L('النصوص', 'Texts')), Tab(text: context.L('الألوان', 'Colours')), Tab(text: context.L('القواعد', 'Rules')),
                   Tab(text: context.L('العناصر', 'Elements')), Tab(text: context.L('الصفحات', 'Pages')), Tab(text: context.L('النسخ السابقة', 'Earlier versions')),
@@ -119,7 +119,7 @@ class _ControlCentreScreenState extends State<ControlCentreScreen> with SingleTi
                   _PagesTab(pages: _sub('pages'), onChanged: _touch),
                   _VersionsTab(key: ValueKey(_published), reload: _load),
                 ])),
-              ]),
+              ])),
       ),
     );
   }
@@ -336,7 +336,8 @@ class _ElementsTabState extends State<_ElementsTab> with AutomaticKeepAliveClien
     super.build(context);
     final els = ((widget.cat['elements'] as List?) ?? const []).cast<Map>();
     final elements = (widget.doc['elements'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
-    final order = ((widget.doc['homeOrder'] as List?)?.cast<String>() ?? _homeSections).toList();
+    final saved = (widget.doc['homeOrder'] as List?)?.cast<String>() ?? _homeSections;
+    final order = [...saved, for (final x in _homeSections) if (!saved.contains(x)) x];
     String label(String id) { for (final e in els) { if (e['id'] == id) return context.L((e['label'] as Map)['ar'] as String, (e['label'] as Map)['en'] as String); } return id; }
     return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 60), children: [
       Text(context.L('ترتيب أقسام الرئيسية (اسحب لإعادة الترتيب)', 'Home section order (drag)'), style: context.tt.titleMedium),

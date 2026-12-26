@@ -24,8 +24,8 @@ export async function dashboard(c: Ctx) {
   const daily = await c.deps.db.all("SELECT (occurred_at / ?) AS d, currency, SUM(amount_minor) AS amount FROM ledger WHERE kind IN ('payment','cash') AND occurred_at > ? GROUP BY d, currency ORDER BY d", [DAY, t - 30 * DAY]);
   const top = await c.deps.db.all(`SELECT c.id, c.title_ar AS title, COUNT(e.id) AS sales FROM entitlement_events e JOIN subscriptions s ON s.id = e.subscription_id JOIN courses c ON c.id = s.course_id
     WHERE e.source = 'order' AND e.created_at > ? GROUP BY c.id ORDER BY sales DESC LIMIT 5`, [t - 30 * DAY]);
-  const recentPayments = await c.deps.db.all(`SELECT l.id, l.currency, l.amount_minor AS amount, l.occurred_at AS at, u.full_name AS name, c.title_ar AS course
-    FROM ledger l LEFT JOIN users u ON u.id = l.user_id LEFT JOIN courses c ON c.id = l.course_id WHERE l.kind IN ('payment','cash') ORDER BY l.occurred_at DESC LIMIT 8`);
+  const recentPayments = await c.deps.db.all(`SELECT l.id, l.currency, l.amount_minor AS amount, l.occurred_at AS at, u.full_name AS name, COALESCE(c.title_ar, t.title_ar) AS course
+    FROM ledger l LEFT JOIN users u ON u.id = l.user_id LEFT JOIN courses c ON c.id = l.course_id LEFT JOIN tools t ON t.id = l.tool_id WHERE l.kind IN ('payment','cash') ORDER BY l.occurred_at DESC LIMIT 8`);
   const activity = await c.deps.db.all('SELECT a.action, a.entity, a.entity_id AS entityId, a.actor_type AS actorType, a.created_at AS at, ad.display_name AS admin FROM audit_log a LEFT JOIN admins ad ON ad.id = a.actor_id WHERE a.actor_type = \'admin\' ORDER BY a.created_at DESC LIMIT 10');
   const farouqCost = await one('SELECT COALESCE(SUM(cost_micros),0) n FROM farouq_messages WHERE created_at >= ?', [month0]);
   return {
@@ -35,7 +35,7 @@ export async function dashboard(c: Ctx) {
     expiredSubs: await one('SELECT COUNT(*) n FROM subscriptions WHERE ends_at <= ?', [t]),
     courses: await one("SELECT COUNT(*) n FROM courses WHERE deleted_at IS NULL AND status = 'published'"),
     revenueToday: await revenue(day0), revenueMonth: await revenue(month0),
-    pendingOrders: await one("SELECT COUNT(*) n FROM orders WHERE status = 'pending_review'"),
+    pendingOrders: await one("SELECT (SELECT COUNT(*) FROM orders WHERE status = 'pending_review') + (SELECT COUNT(*) FROM tool_orders WHERE status = 'pending_review') n"),
     pendingDevices: await one("SELECT COUNT(*) n FROM device_requests WHERE status = 'pending' AND escalated = 1"),
     pendingExams: await one("SELECT COUNT(*) n FROM exam_attempts WHERE status = 'submitted' AND published_at IS NULL"),
     pendingNames: await one("SELECT COUNT(*) n FROM name_requests WHERE status = 'pending'"),
@@ -50,8 +50,8 @@ export async function dashboard(c: Ctx) {
 export async function badges(c: Ctx) {
   const one = async (sql: string) => (await c.deps.db.get<any>(sql))?.n ?? 0;
   return {
-    orders: await one("SELECT COUNT(*) n FROM orders WHERE status = 'pending_review'"),
-    requests: await one("SELECT (SELECT COUNT(*) FROM device_requests WHERE status = 'pending' AND escalated = 1) + (SELECT COUNT(*) FROM name_requests WHERE status = 'pending') n"),
+    orders: await one("SELECT (SELECT COUNT(*) FROM orders WHERE status = 'pending_review') + (SELECT COUNT(*) FROM tool_orders WHERE status = 'pending_review') n"),
+    requests: await one("SELECT (SELECT COUNT(*) FROM device_requests WHERE status = 'pending' AND escalated = 1) + (SELECT COUNT(*) FROM name_requests WHERE status = 'pending') + (SELECT COUNT(*) FROM tool_requests WHERE status = 'pending') n"),
     support: await one('SELECT COALESCE(SUM(unread_admin),0) n FROM support_threads'),
     exams: await one("SELECT COUNT(*) n FROM exam_attempts WHERE status = 'submitted' AND published_at IS NULL"),
     notifications: await one(`SELECT COUNT(*) n FROM admin_notifications WHERE created_at > ${now(c) - DAY}`),
@@ -66,13 +66,15 @@ export async function adminFeed(c: Ctx) {
 export async function listOrders(c: Ctx) {
   const status = c.url.searchParams.get('status') ?? 'pending_review';
   const q = (c.url.searchParams.get('q') ?? '').trim();
-  const rows = await c.deps.db.all<any>(`SELECT o.id, o.number, o.status, o.currency, o.final_minor AS amount, o.kind, o.created_at AS createdAt, o.updated_at AS updatedAt,
-      u.full_name AS name, u.public_id AS publicId, c.title_ar AS course, o.receipt_sha256 AS sha,
-      (SELECT COUNT(*) FROM orders x WHERE x.receipt_sha256 = o.receipt_sha256 AND x.id != o.id) AS duplicates
-    FROM orders o JOIN users u ON u.id = o.user_id JOIN courses c ON c.id = o.course_id
-    WHERE (? = 'all' OR o.status = ?) AND (? = '' OR u.full_name LIKE ? OR u.email LIKE ? OR CAST(o.number AS TEXT) = ? OR u.public_id = ?)
-    ORDER BY o.updated_at DESC LIMIT 200`, [status, status, q, `%${q}%`, `%${q}%`, q, q]);
-  return rows.map(({ sha, ...r }) => r);
+  const type = c.url.searchParams.get('type') ?? 'all'; // course | tool | all
+  const part = (table: string, join: string, kind: string, type: string) => `SELECT o.id, o.number, o.status, o.currency, o.final_minor AS amount, ${kind} AS kind, '${type}' AS type, o.created_at AS createdAt, o.updated_at AS updatedAt,
+      u.full_name AS name, u.public_id AS publicId, i.title_ar AS course,
+      CASE WHEN o.receipt_sha256 IS NULL THEN 0 ELSE (SELECT COUNT(*) FROM orders x WHERE x.receipt_sha256 = o.receipt_sha256 AND x.id != o.id) + (SELECT COUNT(*) FROM tool_orders x WHERE x.receipt_sha256 = o.receipt_sha256 AND x.id != o.id) END AS duplicates
+    FROM ${table} o JOIN users u ON u.id = o.user_id JOIN ${join}
+    WHERE (? = 'all' OR o.status = ?) AND (? = '' OR u.full_name LIKE ? OR u.email LIKE ? OR CAST(o.number AS TEXT) = ? OR u.public_id = ?)`;
+  const parts = [...(type !== 'tool' ? [part('orders', 'courses i ON i.id = o.course_id', 'o.kind', 'course')] : []), ...(type !== 'course' ? [part('tool_orders', 'tools i ON i.id = o.tool_id', "'tool'", 'tool')] : [])];
+  const p = [status, status, q, `%${q}%`, `%${q}%`, q, q];
+  return c.deps.db.all<any>(`${parts.join(' UNION ALL ')} ORDER BY updatedAt DESC LIMIT 200`, parts.flatMap(() => p));
 }
 
 export async function getOrder(c: Ctx, id: string) {
@@ -220,7 +222,7 @@ export async function listBanners(c: Ctx) {
 }
 export async function saveBanner(c: Ctx, id: string | null, b: any) {
   const target = v.optStr(b.target, 'target', 120);
-  if (target && !/^(course|category|page):[\w-]+$|^(my_courses|certificates|support|farouq)$/.test(target)) throw bad('target_invalid', 'وجهة البانر غير مدعومة');
+  if (target && !/^(course|category|page|tool):[\w-]+$|^(my_courses|certificates|support|farouq|store|my_tools)$/.test(target)) throw bad('target_invalid', 'وجهة البانر غير مدعومة');
   if (target?.startsWith('course:') && !(await c.deps.db.get('SELECT 1 FROM courses WHERE id = ? AND deleted_at IS NULL', [target.slice(7)]))) throw bad('target_missing', 'الدورة المحددة غير موجودة');
   const f = [v.str(b.image, 'image', { max: 40 }), v.optStr(b.title, 'title', 120), target, v.int(b.durationMs ?? 5000, 'durationMs', { min: 1500, max: 30000 }), Number(b.aspect) >= 1.5 && Number(b.aspect) <= 6 ? Number(b.aspect) : 3.2, v.bool(b.active, true) ? 1 : 0];
   if (id) await c.deps.db.run('UPDATE banners SET image_file=?, title=?, target=?, duration_ms=?, aspect=?, active=? WHERE id = ?', [...f, id]);
@@ -246,6 +248,7 @@ export async function finance(c: Ctx) {
   const revenue = await q(`SELECT currency, kind, SUM(amount_minor) AS amount, COUNT(*) AS count FROM ledger WHERE kind IN ('payment','cash') AND occurred_at >= ? AND occurred_at < ? ${cf} GROUP BY currency, kind`);
   const series = await c.deps.db.all(`SELECT (occurred_at / ?) * ? AS t, currency, SUM(amount_minor) AS amount FROM ledger WHERE kind IN ('payment','cash') AND occurred_at >= ? AND occurred_at < ? ${cf} GROUP BY t, currency ORDER BY t`, [bucket, bucket, ...base]);
   const byCourse = await q(`SELECT l.course_id AS courseId, c.title_ar AS course, l.currency, SUM(l.amount_minor) AS amount, COUNT(*) AS count FROM ledger l JOIN courses c ON c.id = l.course_id WHERE l.kind IN ('payment','cash') AND l.occurred_at >= ? AND l.occurred_at < ? ${cf.replace('course_id', 'l.course_id')} GROUP BY l.course_id, l.currency ORDER BY amount DESC`);
+  const byTool = courseId ? [] : await c.deps.db.all('SELECT l.tool_id AS toolId, t.title_ar AS tool, l.currency, SUM(l.amount_minor) AS amount, COUNT(*) AS count FROM ledger l JOIN tools t ON t.id = l.tool_id WHERE l.occurred_at >= ? AND l.occurred_at < ? GROUP BY l.tool_id, l.currency ORDER BY amount DESC', [from, to]);
   const byMethod = await q(`SELECT COALESCE(m.name_ar, 'نقدي') AS method, l.currency, SUM(l.amount_minor) AS amount FROM ledger l LEFT JOIN payment_methods m ON m.id = l.method_id WHERE l.kind IN ('payment','cash') AND l.occurred_at >= ? AND l.occurred_at < ? ${cf.replace('course_id', 'l.course_id')} GROUP BY method, l.currency`);
   const renewals = await q(`SELECT o.currency, COUNT(*) AS count, SUM(o.final_minor) AS amount FROM orders o WHERE o.kind = 'renewal' AND o.status = 'approved' AND o.decided_at >= ? AND o.decided_at < ? ${cf.replace('course_id', 'o.course_id')} GROUP BY o.currency`);
   const discounts = await q(`SELECT r.currency, SUM(r.discount_minor) AS amount, COUNT(*) AS count FROM coupon_redemptions r JOIN orders o ON o.id = r.order_id WHERE r.status = 'used' AND o.created_at >= ? AND o.created_at < ? ${cf.replace('course_id', 'o.course_id')} GROUP BY r.currency`);
@@ -258,7 +261,7 @@ export async function finance(c: Ctx) {
   for (const r of revenue as any[]) net[r.currency] = (net[r.currency] ?? 0) + r.amount;
   for (const e of expenses as any[]) net[e.currency] = (net[e.currency] ?? 0) - e.amount;
   if (farouqMicros) net['USD'] = (net['USD'] ?? 0) - Math.round(farouqMicros / 10_000);
-  return { from, to, revenue, series, byCourse, byMethod, renewals, discounts, expenses, farouqCostUsd: farouqMicros / 1_000_000, orderStates, grants, net };
+  return { from, to, revenue, series, byCourse, byTool, byMethod, renewals, discounts, expenses, farouqCostUsd: farouqMicros / 1_000_000, orderStates, grants, net };
 }
 
 export async function addExpense(c: Ctx, b: any) {
@@ -276,8 +279,8 @@ export async function addExpense(c: Ctx, b: any) {
 
 export async function ledgerCsv(c: Ctx) {
   const from = Number(c.url.searchParams.get('from') ?? '0'), to = Number(c.url.searchParams.get('to') ?? '0') || now(c) + 1;
-  const rows = await c.deps.db.all<any>(`SELECT l.occurred_at, l.kind, l.currency, l.amount_minor, l.category, l.note, u.full_name, u.public_id, c.title_ar, m.name_ar AS method, o.number
-    FROM ledger l LEFT JOIN users u ON u.id = l.user_id LEFT JOIN courses c ON c.id = l.course_id LEFT JOIN payment_methods m ON m.id = l.method_id LEFT JOIN orders o ON o.id = l.source_id AND l.source = 'order'
+  const rows = await c.deps.db.all<any>(`SELECT l.occurred_at, l.kind, l.currency, l.amount_minor, l.category, l.note, u.full_name, u.public_id, COALESCE(c.title_ar, t.title_ar) AS title_ar, m.name_ar AS method, COALESCE(o.number, x.number) AS number
+    FROM ledger l LEFT JOIN users u ON u.id = l.user_id LEFT JOIN courses c ON c.id = l.course_id LEFT JOIN payment_methods m ON m.id = l.method_id LEFT JOIN orders o ON o.id = l.source_id AND l.source = 'order' LEFT JOIN tools t ON t.id = l.tool_id LEFT JOIN tool_orders x ON x.id = l.source_id AND l.source = 'tool_order'
     WHERE l.occurred_at >= ? AND l.occurred_at < ? ORDER BY l.occurred_at`, [from, to]);
   const esc = (s: unknown) => `"${String(s ?? '').replace(/"/g, '""')}"`;
   const lines = ['التاريخ,النوع,العملة,المبلغ,التصنيف,ملاحظة,الطالب,رقم الطالب,الدورة,الوسيلة,رقم الطلب'];

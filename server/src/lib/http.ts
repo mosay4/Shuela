@@ -36,6 +36,8 @@ export function errorResponse(e: unknown): Response {
   if (e instanceof ApiError) {
     return json({ error: { code: e.code, message: e.message, details: e.details } }, e.status);
   }
+  // The phone's connection dropped mid-request: nobody is waiting for an answer, and uploads resume.
+  if (e instanceof Error && (e.message === 'aborted' || (e as any).code === 'ECONNRESET')) return json({ error: { code: 'aborted' } }, 400);
   console.error('[unhandled]', e);
   return json({ error: { code: 'internal', message: 'خطأ داخلي، حاول مرة أخرى' } }, 500);
 }

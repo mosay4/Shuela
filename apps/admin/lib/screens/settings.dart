@@ -107,7 +107,7 @@ class _FarouqScreenState extends State<FarouqScreen> {
                   Container(
                     width: 104, height: 104, padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: context.cs.primary, width: 2.5)),
-                    child: ClipOval(child: _photo == null ? ColoredBox(color: context.cs.primary.withValues(alpha: 0.08), child: const Center(child: FlameLogo(height: 52))) : Image.network(AdminState.I.media(_photo), fit: BoxFit.cover, errorBuilder: (_, _, _) => const Center(child: FlameLogo(height: 52)))),
+                    child: ClipOval(child: _photo == null ? ColoredBox(color: context.cs.primary.withValues(alpha: 0.08), child: const Center(child: FlameLogo(height: 52))) : NetPicture(AdminState.I.media(_photo, w: 480))),
                   ),
                   const SizedBox(height: 14),
                   _uploading ? const LoadingDots() : SoftButton(label: context.L('تغيير الصورة', 'Change picture'), height: 46, expand: false, leading: const Icon(Icons.photo_camera_outlined, size: 20), onPressed: _pick),
@@ -159,7 +159,7 @@ class BannersScreen extends StatelessWidget {
               margin: const EdgeInsets.only(bottom: 12), padding: EdgeInsets.zero,
               onTap: () => _edit(context, reload, b),
               child: Column(children: [
-                AspectRatio(aspectRatio: ((b['aspect'] as num?) ?? 3.2).toDouble(), child: Image.network(AdminState.I.media(b['image'] as String?), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox())),
+                AspectRatio(aspectRatio: ((b['aspect'] as num?) ?? 3.2).toDouble(), child: NetPicture(AdminState.I.media(b['image'] as String?, w: 960))),
                 Padding(padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 6, 4), child: Row(children: [
                   Expanded(child: Text(b['active'] == 1 ? context.L('ظاهر للطلاب', 'Shown') : context.L('مخفي', 'Hidden'), style: TextStyle(fontWeight: FontWeight.w700, color: b['active'] == 1 ? null : context.pal.muted))),
                   Switch(value: b['active'] == 1, onChanged: (v) async { try { await _api.put('/api/v1/admin/banners/${b['id']}', {...b, 'active': v}); reload(); } catch (e) { if (context.mounted) showErr(context, e); } }),

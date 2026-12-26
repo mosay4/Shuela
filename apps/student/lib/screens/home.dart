@@ -10,6 +10,8 @@ import 'course.dart';
 import 'learn.dart';
 import 'notifications.dart';
 import 'pages.dart';
+import 'shell.dart';
+import 'store.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -50,7 +52,8 @@ class HomeScreenState extends State<HomeScreen> {
     final s = context.s;
     final courses = app.courses;
     final banners = ((app.catalog['banners'] as List?) ?? const []).cast<Map>();
-    final order = ((app.config['homeOrder'] as List?)?.cast<String>()) ?? const ['home.banners', 'home.courses'];
+    final saved = (app.config['homeOrder'] as List?)?.cast<String>() ?? const ['home.banners', 'home.courses'];
+    final order = [...saved, if (!saved.contains('home.tools')) 'home.tools'];
 
     final sections = <Widget>[];
     for (final id in order) {
@@ -65,6 +68,13 @@ class HomeScreenState extends State<HomeScreen> {
           } else {
             sections.add(_grid(courses));
           }
+        case 'home.tools':
+          if (app.tools.isEmpty) continue;
+          sections.add(Padding(padding: const EdgeInsets.fromLTRB(20, 14, 12, 10), child: Row(children: [
+            Expanded(child: FitText(s.t('store.home_title'), style: context.tt.headlineSmall?.copyWith(fontSize: 24))),
+            TextButton(onPressed: () => Shell.open(Shell.store), child: Text(s.t('store.see_all'), style: const TextStyle(fontWeight: FontWeight.w800))),
+          ])));
+          sections.add(Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: ToolGrid(tools: app.tools.take(6).toList())));
       }
     }
 
@@ -127,7 +137,7 @@ class _Header extends StatelessWidget {
       child: Row(children: [
         Expanded(
           child: Pressable(
-            onTap: me == null ? () => openTarget(context, 'open_login') : () => openTarget(context, 'open_account'),
+            onTap: Shell.openAccount,
             glow: false,
             child: Row(children: [
               Avatar(url: me?['avatar'] != null ? app.privateFile(me!['avatar'] as String) : null, headers: app.authHeaders, name: first ?? 'ش', size: 50),
@@ -219,7 +229,7 @@ class _BannersState extends State<_Banners> {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(22),
                       child: Stack(fit: StackFit.expand, children: [
-                        Image.network(app.media(b['image'] as String?), fit: BoxFit.cover, errorBuilder: (_, _, _) => Container(color: context.cs.primary.withValues(alpha: 0.1))),
+                        ColoredBox(color: context.cs.primary.withValues(alpha: 0.08), child: NetPicture(app.media(b['image'] as String?, w: 960))),
                         if ((b['title'] as String?)?.isNotEmpty == true)
                           Align(alignment: AlignmentDirectional.bottomStart, child: Container(
                             width: double.infinity,
@@ -350,19 +360,19 @@ class CourseCard extends StatelessWidget {
 
 /// Course cover image, or a branded gradient with the course icon when none was uploaded.
 class CourseCover extends StatelessWidget {
-  const CourseCover({super.key, required this.course});
+  const CourseCover({super.key, required this.course, this.w = 480});
   final Map course;
+  final int w;
   @override
   Widget build(BuildContext context) {
     final app = context.app;
     final red = context.cs.primary;
     final fallback = Container(
       decoration: BoxDecoration(gradient: LinearGradient(begin: AlignmentDirectional.topStart, end: AlignmentDirectional.bottomEnd, colors: [red.withValues(alpha: 0.9), const Color(0xFF3A0000)])),
-      child: Center(child: course['icon'] != null ? Image.network(app.media(course['icon'] as String), height: 70, errorBuilder: (_, _, _) => const FlameLogo(height: 70, color: Colors.white)) : const FlameLogo(height: 70, color: Colors.white)),
+      child: Center(child: course['icon'] != null ? NetPicture(app.media(course['icon'] as String, w: 160), height: 70, fit: BoxFit.contain, fallback: const FlameLogo(height: 70, color: Colors.white)) : const FlameLogo(height: 70, color: Colors.white)),
     );
     if (course['cover'] == null) return fallback;
-    return Image.network(app.media(course['cover'] as String), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => fallback,
-      frameBuilder: (_, child, frame, sync) => sync ? child : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 400), child: child));
+    return NetPicture(app.media(course['cover'] as String, w: w), fallback: fallback);
   }
 }
 

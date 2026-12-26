@@ -41,7 +41,7 @@ export async function saveCategory(c: Ctx, id: string | null, b: any) {
   return { id };
 }
 
-export async function setDeleted(c: Ctx, table: 'categories' | 'instructors' | 'courses' | 'sections' | 'lessons' | 'attachments' | 'banners' | 'payment_methods', id: string, deleted: boolean) {
+export async function setDeleted(c: Ctx, table: 'categories' | 'instructors' | 'courses' | 'sections' | 'lessons' | 'attachments' | 'banners' | 'payment_methods' | 'tools', id: string, deleted: boolean) {
   const r = await c.deps.db.run(`UPDATE ${table} SET deleted_at = ? WHERE id = ?`, [deleted ? now(c) : null, id]);
   if (!r.changes) throw notFound();
   await audit(c, `${table}.${deleted ? 'delete' : 'restore'}`, table, id);
@@ -50,7 +50,7 @@ export async function setDeleted(c: Ctx, table: 'categories' | 'instructors' | '
 }
 
 /** Drag-and-drop ordering: ids in their new order. */
-export async function reorder(c: Ctx, table: 'categories' | 'courses' | 'sections' | 'lessons' | 'banners' | 'payment_methods' | 'attachments', ids: unknown) {
+export async function reorder(c: Ctx, table: 'categories' | 'courses' | 'sections' | 'lessons' | 'banners' | 'payment_methods' | 'attachments' | 'tools', ids: unknown) {
   if (!Array.isArray(ids) || ids.length > 500) throw bad('ids_required');
   await c.deps.db.batch([...ids.map((id, i) => ({ sql: `UPDATE ${table} SET sort = ? WHERE id = ?`, params: [i + 1, String(id)] })), auditStmt(c, `${table}.reorder`, table, null, { ids })]);
   await bumpCatalog(c.deps);
@@ -89,7 +89,7 @@ export async function getCourse(c: Ctx, id: string) {
   const sections = await c.deps.db.all<any>('SELECT id, title_ar AS titleAr, title_en AS titleEn, sort, deleted_at AS deletedAt FROM sections WHERE course_id = ? ORDER BY sort, created_at', [id]);
   const lessons = await c.deps.db.all<any>(`SELECT id, section_id AS sectionId, title_ar AS titleAr, title_en AS titleEn, description_ar AS descriptionAr, description_en AS descriptionEn,
      duration_sec AS durationSec, thumb_file AS thumb, video_kind AS videoKind, video_ref AS videoRef, video_version AS videoVersion, is_required AS isRequired, sort, deleted_at AS deletedAt,
-     short_ar AS shortAr, short_en AS shortEn, transcript, length(transcript) AS transcriptChars, analysis_status AS analysis, analysis_note AS analysisNote, length(auto_transcript) AS learnedChars,
+     short_ar AS shortAr, short_en AS shortEn, transcript, length(transcript) AS transcriptChars, analysis_status AS analysis, analysis_note AS analysisNote, farouq_on AS farouqOn, light_status AS lightStatus, (SELECT json_group_array(tool_id) FROM lesson_tools t WHERE t.lesson_id = lessons.id) AS tools, length(auto_transcript) AS learnedChars,
      (SELECT COUNT(*) FROM progress p WHERE p.lesson_id = lessons.id) AS learners
      FROM lessons WHERE course_id = ? ORDER BY sort, created_at`, [id]);
   const atts = await c.deps.db.all<any>('SELECT a.id, a.lesson_id AS lessonId, a.title, a.allow_download AS allowDownload, a.deleted_at AS deletedAt, f.mime, f.size FROM attachments a JOIN files f ON f.id = a.file_id WHERE a.lesson_id IN (SELECT id FROM lessons WHERE course_id = ?) ORDER BY a.sort', [id]);
@@ -97,7 +97,7 @@ export async function getCourse(c: Ctx, id: string) {
   return {
     id: co.id, titleAr: co.title_ar, titleEn: co.title_en, summaryAr: co.summary_ar, summaryEn: co.summary_en, cardAr: co.card_ar, cardEn: co.card_en, displayCurrency: co.display_currency, outcomes: parse(co.outcomes, []), features: parse(co.features, []),
     level: co.level, cover: co.cover_file, icon: co.icon, status: co.status, publishAt: co.publish_at, categoryId: co.category_id, instructorId: co.instructor_id,
-    durationDays: co.duration_days, deletedAt: co.deleted_at, prices, sections: sections.map((s) => ({ ...s, lessons: lessons.filter((l) => l.sectionId === s.id).map((l) => ({ ...l, attachments: atts.filter((a) => a.lessonId === l.id) })) })),
+    durationDays: co.duration_days, deletedAt: co.deleted_at, prices, sections: sections.map((s) => ({ ...s, lessons: lessons.filter((l) => l.sectionId === s.id).map((l) => ({ ...l, tools: parse(l.tools, []), attachments: atts.filter((a) => a.lessonId === l.id) })) })),
     beneficiaryAdjustments: adj, beneficiaries: (await courseSummary(c.deps, co)).beneficiaries,
   };
 }
@@ -255,8 +255,33 @@ export async function uploadVideo(c: Ctx, lessonId: string, storageRoot: string)
 
 /** Asks for a fresh reading of the video (after a failure, or to replace a poor result). */
 export async function analyseAgain(c: Ctx, lessonId: string) {
-  const r = await c.deps.db.run("UPDATE lessons SET analysis_status = 'queued', analysis_note = NULL WHERE id = ? AND video_kind != 'none' AND analysis_status != 'running'", [lessonId]);
+  const r = await c.deps.db.run("UPDATE lessons SET analysis_status = 'queued', analysis_note = NULL, farouq_on = 1 WHERE id = ? AND video_kind != 'none' AND analysis_status != 'running'", [lessonId]);
   return { ok: r.changes > 0 };
+}
+
+/** Farouq may listen to a video or stay out of it; turning him off also removes what he had kept from it. */
+export async function setFarouq(c: Ctx, lessonId: string, on: boolean) {
+  const r = await c.deps.db.run(`UPDATE lessons SET farouq_on = ?, analysis_status = CASE WHEN ? = 1 AND video_kind != 'none' THEN 'queued' ELSE 'none' END, analysis_note = NULL, auto_transcript = '' WHERE id = ? AND farouq_on != ?`, [on ? 1 : 0, on ? 1 : 0, lessonId, on ? 1 : 0]);
+  if (r.changes) await indexLesson(c.deps, (await c.deps.db.get<any>('SELECT * FROM lessons WHERE id = ?', [lessonId]))!);
+  await audit(c, 'lesson.farouq', 'lesson', lessonId, { on });
+  return { ok: true };
+}
+
+/** What Farouq stored from the video, for the administration to read. */
+export async function lessonKnowledge(c: Ctx, lessonId: string) {
+  const l = await c.deps.db.get<any>('SELECT title_ar AS title, auto_transcript AS text, transcript AS notes, analysis_status AS status, farouq_on AS farouqOn FROM lessons WHERE id = ?', [lessonId]);
+  if (!l) throw notFound();
+  return { ...l, farouqOn: !!l.farouqOn };
+}
+
+/** Tools offered under a lesson. */
+export async function setLessonTools(c: Ctx, lessonId: string, ids: unknown) {
+  if (!Array.isArray(ids) || ids.length > 20) throw bad('ids_required');
+  await c.deps.db.batch([{ sql: 'DELETE FROM lesson_tools WHERE lesson_id = ?', params: [lessonId] },
+    ...[...new Set(ids.map(String))].map((id, i) => ({ sql: 'INSERT INTO lesson_tools(lesson_id,tool_id,sort) SELECT ?, id, ? FROM tools WHERE id = ?', params: [lessonId, i, id] })),
+    auditStmt(c, 'lesson.tools', 'lesson', lessonId, { ids })]);
+  await bumpCatalog(c.deps);
+  return { ok: true };
 }
 
 export async function setVideoUrl(c: Ctx, lessonId: string, b: any) {
@@ -264,7 +289,7 @@ export async function setVideoUrl(c: Ctx, lessonId: string, b: any) {
   if (!/^https:\/\//.test(url)) throw bad('url_https', 'يجب أن يبدأ الرابط بـ https://');
   const reset = v.bool(b.resetProgress);
   await c.deps.db.batch([
-    { sql: "UPDATE lessons SET video_kind = 'url', video_ref = ?, video_version = video_version + ?, auto_transcript = '', analysis_status = 'queued', analysis_note = NULL, updated_at = ? WHERE id = ?", params: [url, reset ? 1 : 0, now(c), lessonId] },
+    { sql: "UPDATE lessons SET video_kind = 'url', video_ref = ?, video_version = video_version + ?, light_ref = NULL, light_status = 'none', auto_transcript = '', analysis_status = CASE farouq_on WHEN 1 THEN 'queued' ELSE 'none' END, analysis_note = NULL, updated_at = ? WHERE id = ?", params: [url, reset ? 1 : 0, now(c), lessonId] },
     auditStmt(c, 'lesson.video_url', 'lesson', lessonId, { resetProgress: reset }),
   ]);
   await bumpCatalog(c.deps);
@@ -280,12 +305,14 @@ export async function addAttachment(c: Ctx, lessonId: string) {
     { sql: 'INSERT INTO attachments(id,lesson_id,title,file_id,allow_download,created_at) VALUES (?,?,?,?,?,?)', params: [id, lessonId, title, f.id, allow, now(c)] },
     auditStmt(c, 'attachment.add', 'lesson', lessonId, { id, title }),
   ]);
+  await bumpCatalog(c.deps);
   return { id };
 }
 
 export async function setAttachmentDownload(c: Ctx, id: string, allow: boolean) {
   await c.deps.db.run('UPDATE attachments SET allow_download = ? WHERE id = ?', [allow ? 1 : 0, id]);
   await audit(c, 'attachment.download', 'attachment', id, { allow });
+  await bumpCatalog(c.deps);
   return { ok: true };
 }
 

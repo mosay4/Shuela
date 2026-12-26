@@ -18,7 +18,8 @@ class AdminPage extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: ShuelaTopBar(title: title, actions: actions, showBack: showBack),
         floatingActionButton: fab,
-        body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1100), child: body)),
+        // The phone's own bar at the bottom never covers a button (owner, 26-12).
+        body: SafeArea(top: false, child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1100), child: body))),
       );
 }
 
@@ -38,6 +39,7 @@ class LoaderState<T> extends State<Loader<T>> {
   @override
   void initState() { super.initState(); reload(); }
   Future<void> reload() async {
+    if (!mounted) return;
     setState(() { _loading = true; });
     try {
       final d = await widget.load();
@@ -371,7 +373,7 @@ class _ImageFieldState extends State<ImageField> {
         borderRadius: BorderRadius.circular(14),
         child: Container(
           width: 92, height: 64, color: context.pal.field,
-          child: widget.fileId == null ? Icon(Icons.image_outlined, color: context.pal.muted) : Image.network(AdminState.I.media(widget.fileId), fit: BoxFit.cover, errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined)),
+          child: widget.fileId == null ? Icon(Icons.image_outlined, color: context.pal.muted) : NetPicture(AdminState.I.media(widget.fileId, w: 480), fallback: const Icon(Icons.broken_image_outlined)),
         ),
       ),
       const SizedBox(width: 12),
@@ -532,9 +534,9 @@ class TabsPage extends StatelessWidget {
   Widget build(BuildContext context) => DefaultTabController(
         length: tabs.length, initialIndex: initial,
         child: AdminPage(title: title, actions: actions, body: Column(children: [
-          TabBar(indicatorColor: context.cs.primary, labelColor: context.cs.primary, dividerColor: Colors.transparent, labelPadding: const EdgeInsets.symmetric(horizontal: 6), tabs: [
+          TabBar(indicatorColor: context.cs.primary, labelColor: context.cs.primary, dividerColor: Colors.transparent, labelPadding: const EdgeInsets.symmetric(horizontal: 6), isScrollable: tabs.length > 3, tabAlignment: tabs.length > 3 ? TabAlignment.center : null, tabs: [
             for (final t in tabs) Tab(child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Flexible(child: FitText(t.$1, style: const TextStyle(fontWeight: FontWeight.w700))),
+              if (tabs.length > 3) Text(t.$1, style: const TextStyle(fontWeight: FontWeight.w700)) else Flexible(child: FitText(t.$1, style: const TextStyle(fontWeight: FontWeight.w700))),
               if (t.$3 > 0) ...[const SizedBox(width: 6), Badge(label: Text('${t.$3}'), backgroundColor: context.cs.primary)],
             ])),
           ]),
@@ -572,4 +574,25 @@ class NavRow extends StatelessWidget {
     );
     return onTap == null ? row : Pressable(glow: false, onTap: onTap, child: row);
   }
+}
+
+/// The three prices and which one is shown first: the same sheet for courses and for the store.
+Future<bool> editPrices(BuildContext context, {required String title, required String path, required List prices, required String? display, bool renew = false}) {
+  final list = prices.cast<Map>();
+  Map? p(String cur) { for (final x in list) { if (x['currency'] == cur) return x; } return null; }
+  final names = {'USD': context.L('دولار \$', 'US dollar'), 'SAR': context.L('ريال سعودي', 'Saudi riyal'), 'YER': context.L('ريال يمني', 'Yemeni rial')};
+  final init = <String, dynamic>{'displayCurrency': display ?? (p('USD') != null || list.isEmpty ? 'USD' : list.first['currency'])};
+  for (final cur in names.keys) {
+    init['$cur.price'] = p(cur)?['price']; init['$cur.compare'] = p(cur)?['compare']; init['$cur.renew'] = p(cur)?['renew'];
+  }
+  return showFormSheet(context, title: title, initial: init, fields: [
+    FieldSpec('displayCurrency', context.L('العملة التي تظهر أولًا', 'Shown first'), kind: FieldKind.select, options: names),
+    for (final cur in names.keys) ...[
+      FieldSpec('$cur.price', '${context.L('السعر', 'Price')} — ${names[cur]}', kind: FieldKind.money),
+      FieldSpec('$cur.compare', '${context.L('السعر قبل الخصم', 'Before discount')} — ${names[cur]}', kind: FieldKind.money, more: true),
+      if (renew) FieldSpec('$cur.renew', '${context.L('سعر التجديد', 'Renewal price')} — ${names[cur]}', kind: FieldKind.money, more: true),
+    ],
+  ], onSave: (v) => AdminState.I.api.put(path, {'displayCurrency': v['displayCurrency'], 'prices': [
+    for (final cur in names.keys) if (v['$cur.price'] != null) {'currency': cur, 'price': v['$cur.price'], 'compare': v['$cur.compare'], if (renew) 'renew': v['$cur.renew'] ?? v['$cur.price']},
+  ]}));
 }

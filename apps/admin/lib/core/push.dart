@@ -8,6 +8,7 @@ import '../screens/community.dart';
 import '../screens/courses.dart';
 import '../screens/exams.dart';
 import '../screens/orders.dart';
+import '../screens/store.dart';
 import '../screens/students.dart';
 import 'state.dart';
 
@@ -44,9 +45,10 @@ Future<void> openAdminLink(NavigatorState nav, String? link) async {
     'support' => id == null ? const CommunityScreen() : SupportThreadScreen(id: id),
     'exams' => id == null ? const ExamsScreen() : ExamResultScreen(id: id),
     'courses' => id == null ? const CoursesScreen() : CourseEditor(courseId: id, initialTab: p.length > 2 && p[2] == 'reviews' ? 3 : 0),
-    'requests' => RequestsScreen(initialTab: id == 'name' ? 1 : 0),
+    'requests' => RequestsScreen(initialTab: id == 'tools' ? 0 : id == 'name' ? 2 : 1),
     'students' => id == null ? const StudentsScreen() : StudentProfile(id: id),
     'certificates' => const CertificatesScreen(),
+    'store' => id == null ? const StoreAdminScreen() : ToolEditor(toolId: id),
     _ => null,
   };
   if (page == null) return;

@@ -50,6 +50,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         'expiry' || 'subscription' => Icons.timelapse_rounded,
         'device' => Icons.phonelink_lock_rounded,
         'support' => Icons.support_agent_rounded,
+        'tool' => Icons.extension_rounded,
         _ => Icons.campaign_rounded,
       };
 
@@ -85,7 +86,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                 if (unread) Container(width: 9, height: 9, decoration: BoxDecoration(color: context.cs.primary, shape: BoxShape.circle)),
                               ]),
                               if ((n['body'] as String?)?.isNotEmpty == true) ...[const SizedBox(height: 4), Text(n['body'] as String, style: context.tt.bodyMedium?.copyWith(color: context.pal.muted))],
-                              if (n['imageFile'] != null) ...[const SizedBox(height: 8), ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.network(AppState.I.media(n['imageFile'] as String), errorBuilder: (_, _, _) => const SizedBox()))],
+                              if (n['imageFile'] != null) ...[const SizedBox(height: 8), ClipRRect(borderRadius: BorderRadius.circular(12), child: NetPicture(AppState.I.media(n['imageFile'] as String, w: 960), fit: BoxFit.contain))],
                               const SizedBox(height: 6),
                               Text(date(n['createdAt'] as int, ar: s.ar, time: true), style: TextStyle(color: context.pal.muted, fontSize: 12)),
                             ])),

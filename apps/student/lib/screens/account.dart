@@ -1,4 +1,4 @@
-// «حسابي»: profile hero (photo, name rules, student ID), quick stats, contacts, subscriptions,
+// «حسابي» (the side panel): profile hero (photo, name rules, student ID), quick stats, contacts, subscriptions,
 // look & language (day/night switch, language globe, sounds), help pages and sign-out.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -68,11 +68,11 @@ class AccountScreen extends StatelessWidget {
     final unread = (app.home?['unreadNotifications'] as int?) ?? 0;
     return DotsRefresh(
       onRefresh: () => app.refreshHome(),
-      child: ListView(physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()), padding: EdgeInsets.fromLTRB(18, MediaQuery.paddingOf(context).top + 12, 18, 130), children: [
+      child: ListView(physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()), padding: EdgeInsets.fromLTRB(16, MediaQuery.paddingOf(context).top + 12, 16, MediaQuery.paddingOf(context).bottom + 24), children: [
         Reveal(child: _ProfileHero(me: me, onPhoto: () => _photo(context), onName: () => _editName(context))),
         const SizedBox(height: 12),
         Reveal(delayMs: 60, child: Row(children: [
-          Expanded(child: _Stat(icon: Icons.play_circle_fill_rounded, value: active, label: s.t('account.active_courses'), onTap: () => ShellController.of(context)?.selectTab(1))),
+          Expanded(child: _Stat(icon: Icons.play_circle_fill_rounded, value: active, label: s.t('account.active_courses'), onTap: () => Shell.open(Shell.courses))),
           const SizedBox(width: 12),
           Expanded(child: _Stat(icon: Icons.notifications_active_rounded, value: unread, label: s.t('account.notifications'), onTap: () => go(context, const NotificationsScreen()))),
         ])),
@@ -98,6 +98,7 @@ class AccountScreen extends StatelessWidget {
         const AccountSettingsCard(),
         SectionTitle(s.t('account.help'), padding: const EdgeInsets.fromLTRB(4, 22, 4, 10)),
         GlassCard(padding: const EdgeInsets.symmetric(vertical: 6), child: Column(children: [
+          _Tile(icon: Icons.extension_rounded, title: s.t('store.my_tools'), onTap: () => Shell.open(Shell.store, myTools: true)),
           _Tile(icon: Icons.notifications_rounded, title: s.t('account.notifications'), badge: unread, onTap: () => go(context, const NotificationsScreen())),
           if (app.visible('account.support')) _Tile(icon: Icons.support_agent_rounded, title: s.t('account.support'), badge: unreadSupport, onTap: () async { await go(context, const SupportScreen()); app.refreshHome().catchError((_) {}); }),
           if (app.visible('account.about')) _Tile(icon: Icons.local_fire_department_rounded, title: s.t('account.about'), onTap: () => go(context, const InfoPage(pageId: 'about'))),
@@ -152,7 +153,7 @@ class _ProfileHero extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white, boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 18, offset: const Offset(0, 8))]),
-                  child: Avatar(url: me['avatar'] != null ? app.media(me['avatar'] as String) : null, name: me['fullName'] as String? ?? '', size: 92),
+                  child: Avatar(url: me['avatar'] != null ? app.media(me['avatar'] as String, w: 480) : null, name: me['fullName'] as String? ?? '', size: 92),
                 ),
                 PositionedDirectional(bottom: 0, end: -2, child: Pressable(onTap: onPhoto, radius: 18, child: Container(width: 34, height: 34, decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 8)]), child: const Icon(Icons.photo_camera_rounded, size: 18, color: kFlameRed)))),
               ]),

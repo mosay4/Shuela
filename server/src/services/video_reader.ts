@@ -1,9 +1,12 @@
 // Turns a lesson video into text Farouq can use: speech (whisper.cpp) + what is written on screen
 // (frames → tesseract), saved as "[mm:ss] text" lines. Runs in its own low-priority service.
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { createReadStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statfsSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import type { Deps } from '../context.ts';
+import { newId } from '../lib/crypto.ts';
+import { bumpCatalog } from './catalog.ts';
 import { indexLesson } from './farouq.ts';
 import { FFMPEG, run } from './uploads.ts';
 
@@ -111,4 +114,48 @@ export async function readNext(deps: Deps, storageRoot: string, reader = readVid
     await deps.db.run(`UPDATE lessons SET analysis_status = 'failed', analysis_note = ? WHERE ${mine} AND analysis_status = 'running'`, [String((e as Error).message).slice(0, 200), ...key]);
   }
   return true;
+}
+
+const LIGHT_BPS = 1_300_000;       // below this a video already starts at once on a weak connection
+const KEEP_FREE = 1200 * 1048576;  // the disk is shared: lighter copies are a comfort, never a risk
+
+/** Makes one lighter 720p copy (also for formats some phones cannot decode). False = nothing waiting. */
+export async function lightenNext(deps: Deps, root: string): Promise<boolean> {
+  const l = await deps.db.get<any>("SELECT l.id, l.video_ref, f.storage_key, f.size FROM lessons l JOIN files f ON f.id = l.video_ref WHERE l.light_status IN ('queued','running') AND l.video_kind = 'file' AND l.deleted_at IS NULL ORDER BY l.updated_at DESC LIMIT 1");
+  if (!l) return false;
+  const set = (status: string, ref: string | null = null) => deps.db.run('UPDATE lessons SET light_status = ?, light_ref = ? WHERE id = ? AND video_ref = ?', [status, ref, l.id, l.video_ref]);
+  const src = join(root, l.storage_key), id = newId(), key = `video/${id.slice(0, 2)}/${id}`, dest = join(root, key);
+  try {
+    if (!existsSync(src)) { await set('failed'); return true; }
+    const info = (await run(FFMPEG, ['-hide_banner', '-i', src], 60_000)).err;
+    const d = /Duration: (\d+):(\d+):(\d+)/.exec(info), codec = /Video: (\w+)/.exec(info)?.[1];
+    const secs = d ? Number(d[1]) * 3600 + Number(d[2]) * 60 + Number(d[3]) : 0;
+    const plays = codec === 'h264' && !/Video: .*?yuv\w*10/.test(info);
+    const disk = statfsSync(root);
+    if (!codec || !secs || (plays && (l.size * 8) / secs <= LIGHT_BPS) || disk.bavail * disk.bsize < (secs * LIGHT_BPS) / 8 + KEEP_FREE) { await set('skip'); return true; }
+    await set('running');
+    mkdirSync(dirname(dest), { recursive: true });
+    const r = await nice(FFMPEG, ['-v', 'error', '-y', '-i', src, '-map', '0:v:0', '-map', '0:a:0?', '-vf', "scale='if(gt(iw,ih),-2,min(720,iw))':'if(gt(iw,ih),min(720,ih),-2)',format=yuv420p", '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-maxrate', '1000k', '-bufsize', '2000k', '-force_key_frames', 'expr:gte(t,n_forced*3)', '-threads', '1',
+      '-c:a', 'aac', '-b:a', '96k', '-ac', '2', '-movflags', '+faststart', '-f', 'mp4', dest + '.part'], 4 * 3_600_000);
+    if (r.code !== 0) throw new Error(r.err.slice(-200));
+    const size = statSync(dest + '.part').size;
+    if (plays && size > l.size * 0.8) { rmSync(dest + '.part'); await set('skip'); return true; }
+    renameSync(dest + '.part', dest);
+    const hash = createHash('sha256');
+    for await (const part of createReadStream(dest)) hash.update(part as Buffer);
+    await deps.db.run("INSERT INTO files(id,kind,storage_key,mime,size,sha256,is_public,owner_type,owner_id,created_at) VALUES (?,'video_light',?,'video/mp4',?,?,0,'lesson',?,?)", [id, key, size, hash.digest('hex'), l.id, deps.clock.now()]);
+    await set('done', id);
+    await bumpCatalog(deps);
+  } catch (e) {
+    console.error('[shuela-video] light copy', (e as Error).message);
+    rmSync(dest + '.part', { force: true });
+    await set('failed');
+  }
+  return true;
+}
+
+/** Lighter copies nobody uses any more (their video was replaced) are made of the original: safe to drop. */
+export async function dropOldCopies(deps: Deps, root: string) {
+  const old = await deps.db.all<any>("SELECT id, storage_key FROM files WHERE kind = 'video_light' AND created_at < ? AND id NOT IN (SELECT light_ref FROM lessons WHERE light_ref IS NOT NULL)", [deps.clock.now() - 2 * 86_400_000]);
+  for (const f of old) { rmSync(join(root, f.storage_key), { force: true }); await deps.db.run('DELETE FROM files WHERE id = ?', [f.id]); }
 }

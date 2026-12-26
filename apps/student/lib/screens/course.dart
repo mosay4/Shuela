@@ -20,10 +20,12 @@ class _CourseScreenState extends State<CourseScreen> {
   Object? _err;
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() { super.initState(); AppState.I.liveTick.addListener(_load); _load(); }
+  @override
+  void dispose() { AppState.I.liveTick.removeListener(_load); super.dispose(); }
 
   Future<void> _load() async {
-    setState(() => _err = null);
+    if (_err != null) setState(() => _err = null);
     try {
       final r = await AppState.I.api.get('/api/v1/courses/${widget.courseId}');
       if (mounted) setState(() => _d = (r as Map).cast<String, dynamic>());
@@ -73,14 +75,14 @@ class _CourseScreenState extends State<CourseScreen> {
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.fromLTRB(20, 6, 20, 30),
           children: [
-            Hero(tag: 'cover-${widget.courseId}', child: ClipRRect(borderRadius: BorderRadius.circular(22), child: AspectRatio(aspectRatio: 16 / 9, child: CourseCover(course: d)))),
+            Hero(tag: 'cover-${widget.courseId}', child: ClipRRect(borderRadius: BorderRadius.circular(22), child: AspectRatio(aspectRatio: 16 / 9, child: CourseCover(course: d, w: 960)))),
             const SizedBox(height: 16),
             if (state != 'active' && order == null && app.rejected(widget.courseId) != null) ...[RejectedNote(order: app.rejected(widget.courseId)!), const SizedBox(height: 14)],
             Text(s.pick(d['title']), style: context.tt.headlineSmall?.copyWith(fontSize: 24)),
             if (instructor != null) ...[
               const SizedBox(height: 12),
               Row(children: [
-                Avatar(url: instructor['photo'] != null ? app.media(instructor['photo'] as String) : null, name: s.pick(instructor['name']), size: 48, square: true),
+                Avatar(url: instructor['photo'] != null ? app.media(instructor['photo'] as String, w: 160) : null, name: s.pick(instructor['name']), size: 48, square: true),
                 const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(s.pick(instructor['name']), style: context.tt.titleMedium),

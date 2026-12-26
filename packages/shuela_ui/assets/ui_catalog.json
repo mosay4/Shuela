@@ -1848,6 +1848,462 @@
    "ar": "لا تتوقف هنا: راجع الدروس وحاول من جديد، فالاجتهاد يصنع الفرق",
    "en": "Keep going: review the lessons and try again",
    "max": 160
+  },
+  "nav.store": {
+   "screen": "nav",
+   "ar": "المتجر",
+   "en": "Store",
+   "max": 24
+  },
+  "store.title": {
+   "screen": "store",
+   "ar": "المتجر",
+   "en": "Store",
+   "max": 300
+  },
+  "store.subtitle": {
+   "screen": "store",
+   "ar": "أدوات ومهارات واشتراكات جاهزة لعملك",
+   "en": "Ready tools, skills and subscriptions",
+   "max": 300
+  },
+  "store.my_tools": {
+   "screen": "store",
+   "ar": "أدواتي",
+   "en": "My tools",
+   "max": 300
+  },
+  "store.all": {
+   "screen": "store",
+   "ar": "الأدوات",
+   "en": "Tools",
+   "max": 300
+  },
+  "store.empty": {
+   "screen": "store",
+   "ar": "ستظهر الأدوات هنا قريبًا",
+   "en": "Tools will appear here soon",
+   "max": 300
+  },
+  "store.home_title": {
+   "screen": "store",
+   "ar": "الأدوات والمهارات",
+   "en": "Tools and skills",
+   "max": 300
+  },
+  "store.see_all": {
+   "screen": "store",
+   "ar": "عرض الكل",
+   "en": "See all",
+   "max": 300
+  },
+  "store.buy": {
+   "screen": "store",
+   "ar": "شراء",
+   "en": "Buy",
+   "max": 300
+  },
+  "store.buy_now": {
+   "screen": "store",
+   "ar": "شراء الآن",
+   "en": "Buy now",
+   "max": 300
+  },
+  "store.owned": {
+   "screen": "store",
+   "ar": "لديك",
+   "en": "Owned",
+   "max": 300
+  },
+  "store.open_mine": {
+   "screen": "store",
+   "ar": "افتحها في أدواتي",
+   "en": "Open in My tools",
+   "max": 300
+  },
+  "store.skill": {
+   "screen": "store",
+   "ar": "مهارة",
+   "en": "Skill",
+   "max": 300
+  },
+  "store.service": {
+   "screen": "store",
+   "ar": "اشتراك",
+   "en": "Subscription",
+   "max": 300
+  },
+  "store.details": {
+   "screen": "store",
+   "ar": "تفاصيل الأداة",
+   "en": "Tool details",
+   "max": 300
+  },
+  "store.demo": {
+   "screen": "store",
+   "ar": "شاهد النتيجة",
+   "en": "Watch the result",
+   "max": 300
+  },
+  "store.features": {
+   "screen": "store",
+   "ar": "ماذا ستحصل",
+   "en": "What you get",
+   "max": 300
+  },
+  "store.about": {
+   "screen": "store",
+   "ar": "عن الأداة",
+   "en": "About this tool",
+   "max": 300
+  },
+  "store.seats": {
+   "screen": "store",
+   "ar": "تكفي عدة أشخاص",
+   "en": "Works for several people",
+   "max": 300
+  },
+  "store.seats_count": {
+   "screen": "store",
+   "ar": "عدد الأشخاص",
+   "en": "People",
+   "max": 300
+  },
+  "store.note": {
+   "screen": "store",
+   "ar": "بعد الموافقة على السند تصلك الأداة في «أدواتي» بنسخة مشفّرة باسمك تعمل بكود من هاتفك",
+   "en": "After your receipt is approved, your own encrypted copy appears in “My tools” and opens with a code from your phone",
+   "max": 400
+  },
+  "store.bought": {
+   "screen": "store",
+   "ar": "تم إرسال السند. ستصلك الأداة فور الموافقة",
+   "en": "Receipt sent. Your tool arrives once approved",
+   "max": 300
+  },
+  "tools.empty": {
+   "screen": "tools",
+   "ar": "لم تشترِ أداة بعد",
+   "en": "You have no tools yet",
+   "max": 300
+  },
+  "tools.browse": {
+   "screen": "tools",
+   "ar": "تصفّح المتجر",
+   "en": "Browse the store",
+   "max": 300
+  },
+  "tools.download": {
+   "screen": "tools",
+   "ar": "تنزيل الملف",
+   "en": "Download file",
+   "max": 300
+  },
+  "tools.saved": {
+   "screen": "tools",
+   "ar": "حُفظ الملف في مجلد التنزيلات",
+   "en": "Saved in your Downloads folder",
+   "max": 300
+  },
+  "tools.code": {
+   "screen": "tools",
+   "ar": "نسخ الرسالة مع كود الاستخدام",
+   "en": "Copy the message with your usage code",
+   "max": 300
+  },
+  "tools.code_only": {
+   "screen": "tools",
+   "ar": "الكود وحده",
+   "en": "Code only",
+   "max": 300
+  },
+  "tools.code_copied": {
+   "screen": "tools",
+   "ar": "نُسخ. الصقها مع الملف في محادثة الذكاء الاصطناعي",
+   "en": "Copied. Paste it with the file in your AI chat",
+   "max": 300
+  },
+  "tools.code_until": {
+   "screen": "tools",
+   "ar": "الكود صالح 24 ساعة ولمحادثة واحدة. انسخ كودًا جديدًا لكل محادثة",
+   "en": "A code lasts 24 hours and works in one chat. Copy a new one for each chat",
+   "max": 300
+  },
+  "tools.how": {
+   "screen": "tools",
+   "ar": "طريقة الاستخدام",
+   "en": "How to use",
+   "max": 300
+  },
+  "tools.step1": {
+   "screen": "tools",
+   "ar": "نزّل ملف الأداة على هاتفك",
+   "en": "Download the tool file",
+   "max": 300
+  },
+  "tools.step2": {
+   "screen": "tools",
+   "ar": "افتح محادثة جديدة في Claude أو أي ذكاء اصطناعي يشغّل الأكواد، وأرفق الملف",
+   "en": "Open a new chat in Claude, or any AI that can run code, and attach the file",
+   "max": 300
+  },
+  "tools.step3": {
+   "screen": "tools",
+   "ar": "انسخ الرسالة مع الكود والصقها، ثم اكتب طلبك",
+   "en": "Copy the message with the code, paste it, then write your request",
+   "max": 300
+  },
+  "tools.message": {
+   "screen": "tools",
+   "ar": "هذه أداة مرخّصة لي من شعلة في الملف المرفق. فك ضغط الملف واقرأ SKILL.md واتبعه لتشغيل الأداة. كود الاستخدام:",
+   "en": "The attached file is a tool licensed to me by SHUELA. Unzip it, read SKILL.md and follow it to open the tool. Usage code:",
+   "max": 500
+  },
+  "tools.locked": {
+   "screen": "tools",
+   "ar": "الأداة مقفلة",
+   "en": "This tool is locked",
+   "max": 300
+  },
+  "tools.other_phone": {
+   "screen": "tools",
+   "ar": "هذه الأداة مرخّصة لهاتف آخر",
+   "en": "This tool is licensed to another phone",
+   "max": 300
+  },
+  "tools.ask_move": {
+   "screen": "tools",
+   "ar": "طلب نقلها إلى هاتف آخر",
+   "en": "Ask to move it to another phone",
+   "max": 300
+  },
+  "tools.ask_open": {
+   "screen": "tools",
+   "ar": "طلب فتح الأداة",
+   "en": "Ask to unlock it",
+   "max": 300
+  },
+  "tools.reason": {
+   "screen": "tools",
+   "ar": "اكتب السبب",
+   "en": "Write the reason",
+   "max": 300
+  },
+  "tools.asked": {
+   "screen": "tools",
+   "ar": "وصل طلبك للإدارة، وسيصلك إشعار بالرد",
+   "en": "Your request was sent. You will be notified",
+   "max": 300
+  },
+  "tools.waiting": {
+   "screen": "tools",
+   "ar": "طلبك قيد المراجعة",
+   "en": "Your request is in review",
+   "max": 300
+  },
+  "tools.answer": {
+   "screen": "tools",
+   "ar": "رد الإدارة",
+   "en": "Reply",
+   "max": 300
+  },
+  "tools.serial": {
+   "screen": "tools",
+   "ar": "رقم الترخيص",
+   "en": "Licence no.",
+   "max": 300
+  },
+  "tools.delivery": {
+   "screen": "tools",
+   "ar": "بيانات الاشتراك",
+   "en": "Subscription details",
+   "max": 300
+  },
+  "tools.copy": {
+   "screen": "tools",
+   "ar": "نسخ",
+   "en": "Copy",
+   "max": 300
+  },
+  "tools.people": {
+   "screen": "tools",
+   "ar": "المشاركون في الأداة",
+   "en": "People sharing it",
+   "max": 300
+  },
+  "tools.add_person": {
+   "screen": "tools",
+   "ar": "إضافة شخص",
+   "en": "Add a person",
+   "max": 300
+  },
+  "tools.person_id": {
+   "screen": "tools",
+   "ar": "رقم الطالب (يظهر في حسابه)",
+   "en": "Student ID (shown in their account)",
+   "max": 300
+  },
+  "tools.person_note": {
+   "screen": "tools",
+   "ar": "لا يمكن استبدال الشخص بعد إضافته",
+   "en": "A person cannot be replaced after being added",
+   "max": 300
+  },
+  "tools.person_added": {
+   "screen": "tools",
+   "ar": "أُضيف ووصلته الأداة",
+   "en": "Added; the tool was sent to them",
+   "max": 300
+  },
+  "tools.shared": {
+   "screen": "tools",
+   "ar": "مشاركة معك",
+   "en": "Shared with you",
+   "max": 300
+  },
+  "tools.rights": {
+   "screen": "tools",
+   "ar": "الأداة باسمك وحدك. مشاركة الملف أو الكود تقفلها",
+   "en": "This tool is yours alone. Sharing the file or code locks it",
+   "max": 300
+  },
+  "learn.enter": {
+   "screen": "learn",
+   "ar": "متابعة التعلّم",
+   "en": "Continue learning",
+   "max": 300
+  },
+  "learn.start": {
+   "screen": "learn",
+   "ar": "ابدأ الدورة",
+   "en": "Start the course",
+   "max": 300
+  },
+  "learn.video_soon": {
+   "screen": "learn",
+   "ar": "الفيديو قيد التجهيز وسيظهر هنا تلقائيًا",
+   "en": "The video is being prepared and will appear here by itself",
+   "max": 300
+  },
+  "learn.days_left": {
+   "screen": "learn",
+   "ar": "المتبقي من اشتراكك",
+   "en": "Left of your subscription",
+   "max": 300
+  },
+  "player.settings": {
+   "screen": "player",
+   "ar": "إعدادات التشغيل",
+   "en": "Playback settings",
+   "max": 300
+  },
+  "player.quality_auto": {
+   "screen": "player",
+   "ar": "تلقائية (الأسرع)",
+   "en": "Automatic (fastest)",
+   "max": 300
+  },
+  "player.quality_hd": {
+   "screen": "player",
+   "ar": "الأصلية (أعلى دقة)",
+   "en": "Original (highest quality)",
+   "max": 300
+  },
+  "player.replay": {
+   "screen": "player",
+   "ar": "إعادة التشغيل",
+   "en": "Replay",
+   "max": 300
+  },
+  "player.files": {
+   "screen": "player",
+   "ar": "ملفات الدرس",
+   "en": "Lesson files",
+   "max": 300
+  },
+  "player.tools": {
+   "screen": "player",
+   "ar": "أدوات هذا الدرس",
+   "en": "Tools for this lesson",
+   "max": 300
+  },
+  "player.normal": {
+   "screen": "player",
+   "ar": "عادية",
+   "en": "Normal",
+   "max": 300
+  },
+  "player.lesson_n": {
+   "screen": "player",
+   "ar": "الدرس",
+   "en": "Lesson",
+   "max": 300
+  },
+  "player.of": {
+   "screen": "player",
+   "ar": "من",
+   "en": "of",
+   "max": 300
+  },
+  "certs.intro": {
+   "screen": "certs",
+   "ar": "شهادات موثقة برمز تحقق خاص بكل شهادة",
+   "en": "Verified certificates, each with its own verification code",
+   "max": 300
+  },
+  "certs.holder": {
+   "screen": "certs",
+   "ar": "مُنحت إلى",
+   "en": "Awarded to",
+   "max": 300
+  },
+  "certs.view": {
+   "screen": "certs",
+   "ar": "عرض الشهادة",
+   "en": "View certificate",
+   "max": 300
+  },
+  "certs.score": {
+   "screen": "certs",
+   "ar": "النتيجة",
+   "en": "Score",
+   "max": 300
+  },
+  "certs.valid": {
+   "screen": "certs",
+   "ar": "موثقة",
+   "en": "Verified",
+   "max": 300
+  },
+  "certs.link": {
+   "screen": "certs",
+   "ar": "رابط التحقق",
+   "en": "Verification link",
+   "max": 300
+  },
+  "certs.steps": {
+   "screen": "certs",
+   "ar": "كيف تحصل عليها",
+   "en": "How to earn one",
+   "max": 300
+  },
+  "certs.step1": {
+   "screen": "certs",
+   "ar": "أكمل دروس الدورة",
+   "en": "Finish the course lessons",
+   "max": 300
+  },
+  "certs.step2": {
+   "screen": "certs",
+   "ar": "اجتز الاختبار النهائي",
+   "en": "Pass the final exam",
+   "max": 300
+  },
+  "certs.step3": {
+   "screen": "certs",
+   "ar": "تصدر شهادتك باسمك فورًا مع رمز التحقق",
+   "en": "Your certificate is issued in your name with its verification code",
+   "max": 300
   }
  },
  "elements": [
@@ -1885,6 +2341,18 @@
    "minAppVersion": 1,
    "canHide": false,
    "editor": "courses"
+  },
+  {
+   "id": "home.tools",
+   "screen": "home",
+   "type": "section",
+   "label": {
+    "ar": "الأدوات والمهارات",
+    "en": "Tools and skills"
+   },
+   "minAppVersion": 1,
+   "canHide": true,
+   "editor": "tools"
   },
   {
    "id": "home.notifications_btn",
@@ -2029,7 +2497,9 @@
   "open_notifications",
   "open_page",
   "open_login",
-  "continue_learning"
+  "continue_learning",
+  "open_store",
+  "open_my_tools"
  ],
  "screens": [
   {
@@ -2223,6 +2693,29 @@
     "texts"
    ],
    "exceptions": []
+  },
+  {
+   "id": "store",
+   "ar": "المتجر وأدواتي",
+   "en": "Store & my tools",
+   "editable": [
+    "texts",
+    "→ store"
+   ],
+   "exceptions": [
+    "price and licences are decided by the server"
+   ]
+  },
+  {
+   "id": "tools",
+   "ar": "أدواتي",
+   "en": "My tools",
+   "editable": [
+    "texts"
+   ],
+   "exceptions": [
+    "the phone rule is a server security rule"
+   ]
   }
  ],
  "rules": {

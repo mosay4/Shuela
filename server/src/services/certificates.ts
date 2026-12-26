@@ -69,7 +69,9 @@ export async function verifyLink(deps: Deps, r: { code: string; holder_name: str
   const s = await deps.db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'cert_site'");
   const base = parse<any>(s?.value, null)?.url ?? deps.cfg.certBaseUrl;
   const day = new Date(r.issued_at + 3 * 3_600_000).toISOString().slice(0, 10).replace(/-/g, '');
-  const payload = Buffer.from(['1', r.code, day, r.holder_name].join('\n'), 'utf8').toString('base64url');
+  const pack = (...f: string[]) => Buffer.from(['1', r.code, day, r.holder_name, ...f].join('\n'), 'utf8').toString('base64url');
+  // The course's name goes along when the QR stays easy to read; otherwise the page points to the certificate itself.
+  const full = pack(r.course_title_ar.trim()), payload = base.length + full.length + 90 < 330 ? full : pack();
   const sig = signRaw('sha256', Buffer.from(payload), { key: createPrivateKey(deps.cfg.certKeyPem), dsaEncoding: 'ieee-p1363' }).toString('base64url');
   return `${base}?k=${payload}.${sig}`;
 }

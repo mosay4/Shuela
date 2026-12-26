@@ -17,7 +17,11 @@ import * as ac from './services/admin_catalog.ts';
 import * as ops from './services/admin_ops.ts';
 import * as push from './services/push.ts';
 import * as uploads from './services/uploads.ts';
-import { servePublic, servePrivate } from './services/files.ts';
+import * as tools from './services/tools.ts';
+import { live } from './services/live.ts';
+import { prepareImage, serveImage } from './services/images.ts';
+import { runDueJobs } from './services/jobs.ts';
+import { servePrivate } from './services/files.ts';
 import { verifyPage } from './verify_page.ts';
 import { listMethods } from './services/admin_ops.ts';
 
@@ -42,12 +46,16 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
   r.post('/api/v1/quote', OptU(async (c) => orders.quote(c, await body(c), c.user?.id ?? null)));
   r.get('/api/v1/public/certificates/:code', (c) => certs.publicVerify(c.deps, c.params.code.toUpperCase()));
   r.get('/verify/:code', async (c) => verifyPage(await certs.publicVerify(c.deps, c.params.code.toUpperCase()), c.params.code));
-  r.get('/media/p/:id', (c) => servePublic(c, c.params.id));
+  r.get('/media/p/:id', (c) => serveImage(c, c.params.id, opts.storageRoot));
   r.get('/api/v1/files/:id', async (c) => {
     if ((c.req.headers.get('x-admin') ?? '') === '1') await auth.authAdmin(c); else await auth.authUser(c);
     return servePrivate(c, c.params.id);
   });
   r.get('/api/v1/stream/:token', (c) => cat.stream(c, c.params.token));
+
+  r.get('/api/v1/live', OptU((c) => live(c)));
+  r.get('/api/v1/tools/:id', OptU((c) => tools.toolDetail(c, c.params.id)));
+  r.post('/api/v1/tools/activate', async (c) => tools.activate(c, await body(c)));
 
   // ── Student auth ──
   r.post('/api/v1/auth/register', async (c) => auth.register(c, await body(c)));
@@ -84,8 +92,16 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
   r.post('/api/v1/progress/sync', U(async (c) => progress.sync(c, await body(c))));
   r.get('/api/v1/attachments/:id', U((c) => cat.attachment(c, c.params.id)));
   r.post('/api/v1/orders', U(async (c) => orders.createOrder(c, await body(c))));
-  r.get('/api/v1/orders/:id', U(async (c) => { await orders.ensureOwnOrder(c, c.params.id); return { order: await orders.orderView(c.deps, c.params.id) }; }));
-  r.post('/api/v1/orders/:id/receipt', U((c) => orders.uploadReceipt(c, c.params.id)));
+  r.get('/api/v1/orders/:id', U(async (c) => { if (tools.isToolOrder(c.params.id)) return tools.ownToolOrder(c, c.params.id); await orders.ensureOwnOrder(c, c.params.id); return { order: await orders.orderView(c.deps, c.params.id) }; }));
+  r.post('/api/v1/orders/:id/receipt', U((c) => (tools.isToolOrder(c.params.id) ? tools.toolReceipt : orders.uploadReceipt)(c, c.params.id)));
+
+  // ── Store ──
+  r.post('/api/v1/tools/:id/orders', U(async (c) => tools.createToolOrder(c, c.params.id, await body(c))));
+  r.get('/api/v1/me/tools', U((c) => tools.myTools(c)));
+  r.get('/api/v1/me/tools/:id/file', U((c) => tools.downloadCopy(c, c.params.id)));
+  r.post('/api/v1/me/tools/:id/code', U((c) => tools.usageCode(c, c.params.id)));
+  r.post('/api/v1/me/tools/:id/request', U(async (c) => tools.requestTool(c, c.params.id, await body(c))));
+  r.post('/api/v1/me/tools/:id/members', U(async (c) => tools.addMember(c, c.params.id, await body(c))));
 
   // ── Exam & certificates ──
   r.get('/api/v1/exam/:courseId', U((c) => exam.examState(c.deps, c.user!.id, c.params.courseId)));
@@ -125,6 +141,7 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
   r.get('/api/v1/admin/push', A('settings', (c) => push.pushStatus(c)));
   r.post('/api/v1/admin/push/test', A('settings', (c) => push.testPush(c)));
   r.post('/api/v1/admin/firebase-file', A('settings', async (c) => { const out = await push.installFirebaseFile(c, await body(c)); await ops.noteFirebase(c, out.kind); return out; }));
+  r.get('/api/v1/admin/live', A('*self', (c) => live(c)));
   r.get('/api/v1/admin/badges', A('*self', (c) => ops.badges(c)));
   r.get('/api/v1/admin/feed', A('*self', (c) => ops.adminFeed(c)));
 
@@ -158,30 +175,47 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
   r.post('/api/v1/admin/uploads-session/:id/finish', A('courses', (c) => uploads.finish(c, c.params.id, opts.storageRoot)));
   r.delete('/api/v1/admin/uploads-session/:id', A('courses', (c) => uploads.cancel(c, c.params.id, opts.storageRoot)));
   r.post('/api/v1/admin/lessons/:id/analyse', A('courses', (c) => ac.analyseAgain(c, c.params.id)));
+  r.put('/api/v1/admin/lessons/:id/farouq', A('courses', async (c) => ac.setFarouq(c, c.params.id, (await body(c)).on === true)));
+  r.get('/api/v1/admin/lessons/:id/knowledge', A('courses', (c) => ac.lessonKnowledge(c, c.params.id)));
+  r.put('/api/v1/admin/lessons/:id/tools', A('courses', async (c) => ac.setLessonTools(c, c.params.id, (await body(c)).ids)));
   r.put('/api/v1/admin/lessons/:id/video', A('courses', (c) => ac.uploadVideo(c, c.params.id, opts.storageRoot)));
   r.put('/api/v1/admin/lessons/:id/video-url', A('courses', async (c) => ac.setVideoUrl(c, c.params.id, await body(c))));
   r.post('/api/v1/admin/lessons/:id/attachments', A('courses', (c) => ac.addAttachment(c, c.params.id)));
   r.put('/api/v1/admin/attachments/:id', A('courses', async (c) => ac.setAttachmentDownload(c, c.params.id, (await body(c)).allowDownload === true)));
   r.get('/api/v1/admin/attachments/:id', A('courses', (c) => cat.attachment(c, c.params.id)));
-  for (const t of ['categories', 'instructors', 'courses', 'sections', 'lessons', 'attachments', 'banners', 'payment_methods'] as const) {
+  for (const t of ['categories', 'instructors', 'courses', 'sections', 'lessons', 'attachments', 'banners', 'payment_methods', 'tools'] as const) {
     r.post(`/api/v1/admin/${t}/:id/delete`, A('courses', (c) => ac.setDeleted(c, t, c.params.id, true)));
     r.post(`/api/v1/admin/${t}/:id/restore`, A('courses', (c) => ac.setDeleted(c, t, c.params.id, false)));
   }
-  for (const t of ['categories', 'courses', 'sections', 'lessons', 'banners', 'payment_methods', 'attachments'] as const) {
+  for (const t of ['categories', 'courses', 'sections', 'lessons', 'banners', 'payment_methods', 'attachments', 'tools'] as const) {
     r.post(`/api/v1/admin/reorder/${t}`, A('courses', async (c) => ac.reorder(c, t, (await body(c)).ids)));
   }
   r.post('/api/v1/admin/uploads/:kind', A('*self', (c) => {
     const k = c.params.kind as any;
     if (!['cover', 'thumb', 'banner', 'farouq', 'instructor', 'cert_template', 'brand', 'notification'].includes(k)) throw bad('kind_invalid');
-    return ac.uploadImage(c, k);
+    return ac.uploadImage(c, k).then((f) => { void prepareImage(c, f.fileId, opts.storageRoot).catch(() => {}); return f; });
   }));
+
+  // Store
+  r.get('/api/v1/admin/tools', A('courses', (c) => tools.adminTools(c)));
+  r.post('/api/v1/admin/tools', A('courses', async (c) => tools.saveTool(c, null, await body(c))));
+  r.get('/api/v1/admin/tools/:id', A('courses', (c) => tools.adminTool(c, c.params.id)));
+  r.put('/api/v1/admin/tools/:id', A('courses', async (c) => tools.saveTool(c, c.params.id, await body(c))));
+  r.put('/api/v1/admin/tools/:id/prices', A('courses', async (c) => tools.setToolPrices(c, c.params.id, await body(c))));
+  r.put('/api/v1/admin/tools/:id/status', A('courses', async (c) => tools.setToolStatus(c, c.params.id, await body(c))));
+  r.post('/api/v1/admin/tools/:id/uploads', A('courses', async (c) => { const b = await body(c); return uploads.begin(c, c.params.id, b, opts.storageRoot, b.target === 'demo' ? 'tool_demo' : 'tool_file'); }));
+  r.delete('/api/v1/admin/tools/:id/demo', A('courses', (c) => tools.setDemo(c, c.params.id, null)));
+  r.delete('/api/v1/admin/tool-files/:id', A('courses', (c) => tools.deleteToolFile(c, c.params.id)));
+  r.post('/api/v1/admin/tool-licenses/:id', A('orders', async (c) => tools.setLicense(c, c.params.id, await body(c))));
+  r.get('/api/v1/admin/requests/tools', A('orders', (c) => tools.toolRequests(c)));
+  r.post('/api/v1/admin/requests/tools/:id', A('orders', async (c) => tools.decideToolRequest(c, c.params.id, await body(c))));
 
   // Orders & requests
   r.get('/api/v1/admin/orders', A('orders', (c) => ops.listOrders(c)));
-  r.get('/api/v1/admin/orders/:id', A('orders', (c) => ops.getOrder(c, c.params.id)));
-  r.post('/api/v1/admin/orders/:id/approve', A('orders', (c) => orders.approveOrder(c, c.params.id)));
-  r.post('/api/v1/admin/orders/:id/reject', A('orders', async (c) => orders.rejectOrder(c, c.params.id, await body(c))));
-  r.post('/api/v1/admin/orders/:id/reupload', A('orders', async (c) => orders.requestReupload(c, c.params.id, await body(c))));
+  r.get('/api/v1/admin/orders/:id', A('orders', (c) => (tools.isToolOrder(c.params.id) ? tools.toolOrderForAdmin : ops.getOrder)(c, c.params.id)));
+  r.post('/api/v1/admin/orders/:id/approve', A('orders', async (c) => (tools.isToolOrder(c.params.id) ? tools.approveToolOrder(c, c.params.id, await body(c)) : orders.approveOrder(c, c.params.id))));
+  r.post('/api/v1/admin/orders/:id/reject', A('orders', async (c) => (tools.isToolOrder(c.params.id) ? tools.rejectToolOrder : orders.rejectOrder)(c, c.params.id, await body(c))));
+  r.post('/api/v1/admin/orders/:id/reupload', A('orders', async (c) => (tools.isToolOrder(c.params.id) ? tools.reuploadToolOrder : orders.requestReupload)(c, c.params.id, await body(c))));
   r.get('/api/v1/admin/requests/devices', A('students', (c) => ops.deviceRequests(c)));
   r.post('/api/v1/admin/requests/devices/:id', A('students', async (c) => { const b = await body(c); return auth.decideDeviceRequest(c, c.params.id, b.approve === true, typeof b.note === 'string' ? b.note.slice(0, 300) : null); }));
   r.get('/api/v1/admin/requests/names', A('students', (c) => ops.nameRequests(c)));
@@ -251,9 +285,13 @@ export function buildRouter(opts: { storageRoot: string; backup?: () => Promise<
 
   // Notifications & support
   r.post('/api/v1/admin/broadcasts/preview', A('notifications', async (c) => notify.previewAudience(c, notify.parseAudience((await body(c)).audience))));
-  r.post('/api/v1/admin/broadcasts', A('notifications', async (c) => notify.createBroadcast(c, await body(c))));
+  r.post('/api/v1/admin/broadcasts', A('notifications', async (c) => { const out = await notify.createBroadcast(c, await body(c)); await runDueJobs(c.deps); return out; }));
   r.get('/api/v1/admin/broadcasts', A('notifications', (c) => c.deps.db.all('SELECT id, title, body, link, audience, scheduled_at AS scheduledAt, status, sent_count AS sentCount, created_at AS createdAt, sent_at AS sentAt FROM broadcasts ORDER BY created_at DESC LIMIT 100')));
   r.post('/api/v1/admin/broadcasts/:id/cancel', A('notifications', (c) => notify.cancelBroadcast(c, c.params.id)));
+  r.get('/api/v1/admin/auto-messages', A('notifications', (c) => notify.listAuto(c)));
+  r.post('/api/v1/admin/auto-messages', A('notifications', async (c) => notify.saveAuto(c, null, await body(c))));
+  r.put('/api/v1/admin/auto-messages/:id', A('notifications', async (c) => notify.saveAuto(c, c.params.id, await body(c))));
+  r.delete('/api/v1/admin/auto-messages/:id', A('notifications', (c) => notify.deleteAuto(c, c.params.id)));
   r.get('/api/v1/admin/support', A('support', (c) => support.inbox(c)));
   r.get('/api/v1/admin/support/:id', A('support', (c) => support.adminThread(c, c.params.id)));
   r.post('/api/v1/admin/support/:id', A('support', (c) => support.adminReply(c, c.params.id)));

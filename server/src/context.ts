@@ -22,6 +22,8 @@ export interface ServerConfig {
   mediaSecret: string;            // HMAC for short-lived media URLs
   certBaseUrl: string;            // public certificate page the QR opens
   certKeyPem: string;             // P-256 private key that signs certificate links
+  toolsKey: string;               // encrypts store files and licence keys at rest
+  caPem?: string;                 // private authority of this server, carried by delivered tools
   uploadMaxImage: number;
   uploadMaxVideo: number;
   uploadMaxFile: number;

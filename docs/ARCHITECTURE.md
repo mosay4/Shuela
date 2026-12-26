@@ -52,3 +52,12 @@ See `OWNER_INPUTS.md` for what is waiting on the owner.
 - **Farouq and videos**: `shuela-video.service` (`src/video_worker.ts`) transcribes speech and reads on-screen text into `auto_transcript`. Tools live in `/opt/shuela/tools`.
 - **Certificates**: one per passing attempt, handed over `exam.certDelayHours` after the result. The QR holds a signed link (ES256, key in `/var/lib/shuela/certificate.key`) that `site/c/index.html` checks in the browser without contacting this server — so revoking a certificate does not change that page.
 - **Admin app**: home shows eight sections only; anything rarely needed sits under «خيارات إضافية» or Settings → Advanced.
+
+## Round of 26-12
+
+- **Live line**: `GET /api/v1/live` (students) and `/api/v1/admin/live` wait up to 25 s and answer the moment something changes; the apps' `Live` class asks again at once. It replaces the polling timers.
+- **Pictures**: `/media/p/:id?w=` serves light webp copies made once; the apps keep them on disk (`CachedPicture`).
+- **Video**: the video worker prepares a light 720p copy; `play` returns it as `url` and the original as `hdUrl`. `?ahead=1` prepares a lesson without marking it as watched.
+- **Store** (`services/tools.ts`, `tool_pack.ts`, `tool_open.ts`): tool files are encrypted at rest with `/var/lib/shuela/tools.key` (never lose or regenerate it: every sold copy depends on it). Each buyer gets their own encrypted zip; the bound phone issues codes that live 24 h. An AI cannot name the device it runs on, so the server checks happen only when the AI has internet access (`strict` makes that mandatory).
+- **Repeating messages**: `auto_messages`, sent by the job loop.
+- **Certificate link**: the signed payload also carries the course title when the QR stays small.

@@ -5,9 +5,11 @@ import { newId } from '../lib/crypto.ts';
 import { publishResult } from './exam.ts';
 import { issueDue } from './certificates.ts';
 import { kick } from './push.ts';
-import { runBroadcast, notifyUser } from './notify.ts';
+import { runAuto, runBroadcast, notifyUser } from './notify.ts';
 import { applyApprovedOrder } from './orders.ts';
 import { rules } from './config.ts';
+import { applyToolOrder } from './tools.ts';
+import { bumpCatalog } from './catalog.ts';
 
 const LEASE_MS = 60_000;
 const HOUR = 3_600_000;
@@ -47,6 +49,8 @@ export async function sweep(deps: Deps) {
   // 1) Approved orders whose follow-up did not complete (crash between claim and apply).
   const orphans = await deps.db.all<any>("SELECT o.id FROM orders o WHERE o.status = 'approved' AND NOT EXISTS (SELECT 1 FROM entitlement_events e WHERE e.source = 'order' AND e.source_id = o.id) LIMIT 50");
   for (const o of orphans) await applyApprovedOrder(deps, o.id, null);
+  for (const o of await deps.db.all<any>("SELECT id FROM tool_orders o WHERE status = 'approved' AND NOT EXISTS (SELECT 1 FROM tool_licenses l WHERE l.order_id = o.id) LIMIT 50")) await applyToolOrder(deps, o.id);
+  await runAuto(deps);
   // 2) Expiry reminders (3 days, 24 hours, at expiry) — each sent once per period.
   const r = await rules(deps);
   const marks: number[] = [...(r['subscription.remindHours'] as number[]), 0];
@@ -66,7 +70,8 @@ export async function sweep(deps: Deps) {
   // 3) Scheduled config versions become published.
   await deps.db.run("UPDATE config_versions SET status = 'published', published_at = ? WHERE status = 'scheduled' AND publish_at <= ?", [now, now]);
   // 4) Scheduled course publication.
-  await deps.db.run("UPDATE courses SET status = 'published', publish_at = NULL, updated_at = ? WHERE status = 'draft' AND publish_at IS NOT NULL AND publish_at <= ? AND deleted_at IS NULL", [now, now]);
+  const live = await deps.db.run("UPDATE courses SET status = 'published', publish_at = NULL, updated_at = ? WHERE status = 'draft' AND publish_at IS NOT NULL AND publish_at <= ? AND deleted_at IS NULL", [now, now]);
+  if (live.changes) await bumpCatalog(deps);
 }
 
 export async function enqueue(deps: Deps, kind: string, dedupeKey: string, runAt: number, payload: object) {

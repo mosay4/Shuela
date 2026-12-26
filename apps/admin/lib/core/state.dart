@@ -1,4 +1,4 @@
-// Admin client state: session, preferences, badges (polled lightly), helpers for bilingual labels.
+// Admin client state: session, preferences, badges (the live line tells when to look), helpers for bilingual labels.
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -24,7 +24,9 @@ class AdminState extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.light; // day or night only (owner, 21-12)
   bool hideMoney = false;
   Map<String, dynamic> badges = const {};
-  Timer? _poll;
+  /// Rises whenever anything changes on the server, so open pages show it at once.
+  final liveTick = ValueNotifier<int>(0);
+  late final _live = Live(api: () => api, path: '/api/v1/admin/live', when: () => signedIn, onChange: (_, _) { liveTick.value++; refreshBadges(); });
   final ambient = AmbientController();
   final expired = StreamController<void>.broadcast();
   /// Rises with every new notification, so open lists refresh.
@@ -44,7 +46,7 @@ class AdminState extends ChangeNotifier {
     Sounds.enabled = prefs.getBool('sounds') ?? true;
     try { token = await _store.read(key: 'admin_session'); } catch (_) {}
     api = Api(baseUrl: kApiBase, token: () async => token, lang: lang, extraHeaders: const {'x-admin': '1'}, onUnauthorized: (_) {
-      if (token != null) { token = null; me = null; _store.delete(key: 'admin_session'); _poll?.cancel(); expired.add(null); notifyListeners(); }
+      if (token != null) { token = null; me = null; _store.delete(key: 'admin_session'); expired.add(null); notifyListeners(); }
     });
   }
 
@@ -53,7 +55,7 @@ class AdminState extends ChangeNotifier {
     try {
       final r = await api.get('/api/v1/admin/me');
       me = (r['admin'] as Map).cast<String, dynamic>();
-      _startPolling();
+      _startLive();
       notifyListeners();
       return true;
     } on ApiException catch (e) {
@@ -66,7 +68,7 @@ class AdminState extends ChangeNotifier {
     token = r['token'] as String;
     me = (r['admin'] as Map).cast<String, dynamic>();
     await _store.write(key: 'admin_session', value: token);
-    _startPolling();
+    _startLive();
     notifyListeners();
     phoneNotes.sync();
   }
@@ -74,15 +76,15 @@ class AdminState extends ChangeNotifier {
   Future<void> logout() async {
     await phoneNotes.forget();
     try { await api.post('/api/v1/admin/auth/logout'); } catch (_) {}
-    token = null; me = null; _poll?.cancel();
+    token = null; me = null;
     await _store.delete(key: 'admin_session');
     notifyListeners();
   }
 
-  void _startPolling() {
-    _poll?.cancel();
+  void _startLive() {
     refreshBadges();
-    _poll = Timer.periodic(const Duration(seconds: 30), (_) => refreshBadges());
+    _live.start();
+    _live.restart();
   }
 
   Future<void> refreshBadges() async {
@@ -110,7 +112,7 @@ class AdminState extends ChangeNotifier {
 
   /// Private files (receipts, support images) need the admin session; fetched as bytes so it works on web too.
   Future<Uint8List> privateBytes(String fileId) => api.bytes('/api/v1/files/$fileId');
-  String media(String? id) => api.media(id);
+  String media(String? id, {int? w}) => api.media(id, w: w);
 }
 
 class AdminScope extends InheritedNotifier<AdminState> {

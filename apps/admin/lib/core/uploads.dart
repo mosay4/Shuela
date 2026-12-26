@@ -1,5 +1,5 @@
-// Video uploads that keep going while the administrator does other things: the file goes up in pieces,
-// four at a time; a dropped connection repeats only the missing pieces, and several videos wait in line.
+// Uploads that keep going while the administrator does other things: the file goes up in pieces,
+// six at a time; a dropped connection repeats only the missing pieces, and several files wait in line. Lesson videos, a tool's demo video and a tool's files.
 import 'dart:async';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
@@ -10,8 +10,17 @@ import 'state.dart';
 enum UploadPhase { waiting, sending, finishing, failed }
 
 class VideoUpload {
-  VideoUpload(this.lessonId, this.title, this.file, this.size, this.reset);
+  /// A lesson's video.
+  VideoUpload(this.lessonId, this.title, this.file, this.size, this.reset, {bool? farouq})
+      : path = '/api/v1/admin/lessons/$lessonId/uploads', extra = {'resetProgress': reset, 'farouq': ?farouq};
+  /// Something of the store: `target` is demo or file.
+  VideoUpload.tool(String toolId, String target, this.title, this.file, this.size)
+      : lessonId = target == 'demo' ? 'demo:$toolId' : 'file:$toolId:$title', reset = false,
+        path = '/api/v1/admin/tools/$toolId/uploads', extra = {'target': target, 'name': title};
+  /// What it belongs to: a lesson's id, or `demo:<tool>` / `file:<tool>:<name>`.
   final String lessonId, title;
+  final String path;
+  final Map<String, dynamic> extra;
   final PlatformFile file;
   final int size;
   final bool reset;
@@ -27,7 +36,7 @@ class VideoUpload {
 class Uploads extends ChangeNotifier {
   Uploads._();
   static final Uploads I = Uploads._();
-  static const _lanes = 4;
+  static const _lanes = 6;
   final List<VideoUpload> items = [];
   /// Rises each time a video is ready, so open pages show it.
   final finished = ValueNotifier<int>(0);
@@ -35,6 +44,8 @@ class Uploads extends ChangeNotifier {
 
   Api get _api => AdminState.I.api;
   VideoUpload? of(String lessonId) { for (final x in items) { if (x.lessonId == lessonId) return x; } return null; }
+
+  List<VideoUpload> under(String prefix) => [for (final x in items) if (x.lessonId.startsWith(prefix)) x];
 
   void add(VideoUpload u) {
     final old = of(u.lessonId);
@@ -70,7 +81,7 @@ class Uploads extends ChangeNotifier {
         } catch (e) {
           if (next.cancelled) continue;
           next.phase = UploadPhase.failed;
-          next.error = e is ApiException ? e.message : (AdminState.I.ar ? 'تعذّرت قراءة الفيديو من الجهاز' : 'Could not read the video');
+          next.error = e is ApiException ? e.message : (AdminState.I.ar ? 'تعذّرت قراءة الملف من الجهاز' : 'Could not read the file');
         }
         notifyListeners();
       }
@@ -78,7 +89,7 @@ class Uploads extends ChangeNotifier {
   }
 
   Future<void> _begin(VideoUpload u) async {
-    final r = await _api.post('/api/v1/admin/lessons/${u.lessonId}/uploads', {'size': u.size, 'resetProgress': u.reset});
+    final r = await _api.post(u.path, {'size': u.size, ...u.extra});
     u.session = r['id'] as String; u.chunk = r['chunkSize'] as int; u.have.clear();
   }
 

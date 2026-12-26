@@ -31,7 +31,7 @@ export async function world(): Promise<World> {
   const ai: AiProviderFactory = (s) => (s.enabled && s.apiKey ? { name: 'fake', async chat(r) { aiCalls.push(r); return { text: `رد تجريبي (${r.messages.length})`, tokensIn: 100, tokensOut: 50, costMicros: 1200 }; } } : null);
   const deps: Deps = {
     db, clock, storage, mail: new OutboxMail(db, () => clock.now()), ai,
-    cfg: { env: 'test', publicBaseUrl: 'https://test.shuela', mediaSecret: 'test-secret', certBaseUrl: 'https://cert.test/c/', certKeyPem: CERT_KEY, uploadMaxImage: 8 << 20, uploadMaxFile: 25 << 20, uploadMaxVideo: 50 << 20, catalogPath: resolve(HERE, '../../contracts/ui_catalog.json') },
+    cfg: { env: 'test', publicBaseUrl: 'https://test.shuela', mediaSecret: 'test-secret', certBaseUrl: 'https://cert.test/c/', certKeyPem: CERT_KEY, toolsKey: 'test-tools-key', uploadMaxImage: 8 << 20, uploadMaxFile: 25 << 20, uploadMaxVideo: 50 << 20, catalogPath: resolve(HERE, '../../contracts/ui_catalog.json') },
   };
   const app = createApp(deps, { storageRoot: '/tmp/shuela-test-none' });
   return { deps, clock, db, app, aiCalls, storage };

@@ -16,6 +16,14 @@ class Native {
     try { await _ch.invokeMethod('secure', on); } catch (_) {}
   }
 
+  /// The screen stays lit while a lesson plays.
+  static Future<void> awake(bool on) async { try { await _ch.invokeMethod('awake', on); } catch (_) {} }
+
+  /// Puts a file into the phone's Downloads; false where the system has no such folder for apps.
+  static Future<bool> saveDownload(String path, String name, String mime) async {
+    try { return (await _ch.invokeMethod<bool>('saveDownload', {'path': path, 'name': name, 'mime': mime})) ?? false; } catch (_) { return false; }
+  }
+
   static Future<bool> isCaptured() async {
     try { return (await _ch.invokeMethod<bool>('isCaptured')) ?? false; } catch (_) { return false; }
   }

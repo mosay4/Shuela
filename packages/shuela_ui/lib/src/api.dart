@@ -34,7 +34,8 @@ class Api {
   static Future<void> init() => net.installTrust();
   static bool get isWeb => net.isWeb;
 
-  String media(String? fileId) => fileId == null ? '' : '$baseUrl/media/p/$fileId';
+  /// Address of a published file; `w` asks for a picture no wider than needed (160, 480, 960 or 1440).
+  String media(String? fileId, {int? w}) => fileId == null ? '' : '$baseUrl/media/p/$fileId${w == null ? '' : '?w=$w'}';
   String url(String path) => '$baseUrl$path';
 
   Future<Map<String, String>> headers({bool json = true}) async {

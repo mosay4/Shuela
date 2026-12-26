@@ -12,7 +12,9 @@ export interface PushMessage { token: string; title: string; body: string; image
 export type PushResult = 'sent' | 'gone' | 'retry' | 'rejected';
 export interface PushSender { ready(): boolean; send(m: PushMessage): Promise<PushResult>; install?(key: any): void; project?(): string | null }
 
-const CHANNEL = 'shuela_main';
+const CHANNEL = 'shuela_v2';
+/** Kenney «Interface Sounds» confirmation_002 (CC0), bundled in both apps. */
+const SOUND = 'shuela_notify';
 const MAX_AGE = 24 * 3_600_000;
 
 export class FcmSender implements PushSender {
@@ -64,8 +66,8 @@ export class FcmSender implements PushSender {
         method: 'POST', signal: AbortSignal.timeout(15_000), headers: { authorization: `Bearer ${auth}`, 'content-type': 'application/json' },
         body: JSON.stringify({ message: {
           token: m.token, data: m.data, notification: { title: m.title, body: m.body },
-          android: { priority: 'HIGH', ttl: '86400s', notification: { channel_id: CHANNEL, sound: 'default', tag: m.data.id, notification_priority: 'PRIORITY_HIGH' } },
-          apns: { headers: { 'apns-priority': '10' }, payload: { aps: { sound: 'default' } } },
+          android: { priority: 'HIGH', ttl: '86400s', notification: { channel_id: CHANNEL, sound: SOUND, tag: m.data.id, notification_priority: 'PRIORITY_HIGH' } },
+          apns: { headers: { 'apns-priority': '10' }, payload: { aps: { sound: `${SOUND}.wav` } } },
         } }),
       });
       if (r.ok) return 'sent';

@@ -40,7 +40,7 @@ class PhoneNotes with WidgetsBindingObserver {
     _prefs = await SharedPreferences.getInstance();
     _seen = _prefs.getStringList('notes.seen') ?? [];
     WidgetsBinding.instance.addObserver(this);
-    _poll = Timer.periodic(const Duration(seconds: 15), (_) => check());
+    _poll = Timer.periodic(const Duration(seconds: 60), (_) => check()) /* the live line calls check() at once; this is the safety net */;
     if (!_android) return;
     _ch.setMethodCallHandler((c) async { if (c.method == 'opened') _open(c.arguments as String?); });
     try { _open(await _ch.invokeMethod<String>('initial')); } catch (_) {}
@@ -84,7 +84,7 @@ class PhoneNotes with WidgetsBindingObserver {
 
   bool _busy = false;
   Future<void> check() async {
-    if (_busy || _pushing || !signedIn() || WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused) return;
+    if (_busy || !signedIn() || WidgetsBinding.instance.lifecycleState == AppLifecycleState.paused) return;
     _busy = true;
     try {
       final items = await latest();

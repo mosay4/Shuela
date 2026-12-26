@@ -8,9 +8,9 @@ import '../core/app_state.dart';
 import 'home.dart';
 import 'pages.dart';
 
-Future<void> openCheckout(BuildContext context, Map course, {bool renew = false}) async {
+Future<void> openCheckout(BuildContext context, Map course, {bool renew = false, bool tool = false}) async {
   if (!AppState.I.signedIn) { openTarget(context, 'open_login'); return; }
-  final done = await showGlassSheet<bool>(context, builder: (_) => CheckoutSheet(course: course, renew: renew));
+  final done = await showGlassSheet<bool>(context, builder: (_) => CheckoutSheet(course: course, renew: renew, tool: tool));
   if (done == true) await AppState.I.refreshHome().catchError((_) {});
 }
 
@@ -29,7 +29,9 @@ Future<void> openOrderSheet(BuildContext context, Map course, Map order) async {
 const kCurrencyFlag = {'YER': '🇾🇪', 'SAR': '🇸🇦', 'USD': '🇺🇸'};
 
 class CheckoutSheet extends StatefulWidget {
-  const CheckoutSheet({super.key, required this.course, this.renew = false, this.existing, this.initialMethod});
+  const CheckoutSheet({super.key, required this.course, this.renew = false, this.tool = false, this.existing, this.initialMethod});
+  /// A store tool: its price comes with it, there is no coupon and no number of days.
+  final bool tool;
   final Map course;
   final bool renew;
   final Map<String, dynamic>? existing;
@@ -68,6 +70,11 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
 
   Future<void> _loadQuote({bool withCoupon = false}) async {
     final currency = _currency;
+    if (widget.tool) {
+      final price = ((widget.course['prices'] as Map?)?[currency] as Map?)?['price'];
+      if (price is int) setState(() { _quote = {'finalMinor': price, 'discountMinor': 0}; _order = null; });
+      return;
+    }
     try {
       final q = await AppState.I.api.post('/api/v1/quote', {'courseId': widget.course['id'], 'currency': currency, if (withCoupon && _coupon.text.trim().isNotEmpty) 'coupon': _coupon.text.trim()});
       if (!mounted || currency != _currency) return;
@@ -82,7 +89,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   }
 
   Future<Map<String, dynamic>> _create(String? method) async {
-    final r = await AppState.I.api.post('/api/v1/orders', {'courseId': widget.course['id'], 'currency': _currency, 'methodId': ?method, if (_couponOk) 'coupon': _coupon.text.trim()});
+    final r = widget.tool ? await AppState.I.api.post('/api/v1/tools/${widget.course['id']}/orders', {'currency': _currency, 'methodId': ?method}) : await AppState.I.api.post('/api/v1/orders', {'courseId': widget.course['id'], 'currency': _currency, 'methodId': ?method, if (_couponOk) 'coupon': _coupon.text.trim()});
     AppState.I.prefs.setString('currency', _currency);
     _activated = r['activated'] == true;
     return (r['order'] as Map).cast<String, dynamic>();
@@ -127,9 +134,9 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
         duration: const Duration(milliseconds: 380),
         transitionBuilder: (c, a) => FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0.06, 0), end: Offset.zero).animate(a), child: c)),
         child: _activated
-            ? _Done(key: const ValueKey('a'), icon: Icons.verified_rounded, title: s.t('checkout.activated'), onOk: () => Navigator.pop(context, true))
+            ? _Done(key: const ValueKey('a'), icon: Icons.verified_rounded, title: s.t(widget.tool ? 'store.open_mine' : 'checkout.activated'), onOk: () => Navigator.pop(context, true))
             : _uploaded
-                ? _Done(key: const ValueKey('u'), icon: Icons.mark_email_read_rounded, title: s.t('checkout.receipt_done'), subtitle: '${s.t('checkout.order_no')}: ${_order?['number']}', onOk: () => Navigator.pop(context, true))
+                ? _Done(key: const ValueKey('u'), icon: Icons.mark_email_read_rounded, title: s.t(widget.tool || _order?['kind'] == 'tool' ? 'store.bought' : 'checkout.receipt_done'), subtitle: '${s.t('checkout.order_no')}: ${_order?['number']}', onOk: () => Navigator.pop(context, true))
                 : widget.existing != null ? _again(context) : _page(context),
       ),
     );
@@ -152,7 +159,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
         }),
         const SizedBox(width: 12),
         Expanded(child: Directionality(textDirection: Directionality.of(context), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(widget.renew ? s.t('checkout.renew_title') : s.t('checkout.title'), style: context.tt.titleLarge),
+          Text(widget.tool ? s.t('store.buy_now') : widget.renew ? s.t('checkout.renew_title') : s.t('checkout.title'), style: context.tt.titleLarge),
           Text(s.pick(widget.course['title']), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.pal.muted)),
         ]))),
       ]),
@@ -163,7 +170,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
           duration: const Duration(milliseconds: 280),
           child: total == null ? const LoadingDots() : Column(key: ValueKey('$_currency$total'), mainAxisSize: MainAxisSize.min, children: [
             Text(money(total, _currency, ar: s.ar), style: TextStyle(fontSize: 34, height: 1.25, fontWeight: FontWeight.w800, color: priceGreen(context))),
-            Text.rich(TextSpan(children: [
+            if (q?['days'] != null) Text.rich(TextSpan(children: [
               if (off > 0) TextSpan(text: '${money(q!['baseMinor'] as int, _currency, ar: s.ar)}   ', style: const TextStyle(decoration: TextDecoration.lineThrough)),
               TextSpan(text: daysText(q!['days'] as int, ar: s.ar)),
             ]), style: TextStyle(color: context.pal.muted, fontWeight: FontWeight.w600)),
@@ -186,7 +193,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
       ],
       const SizedBox(height: 6),
       // Coupon: one small line; it opens only for those who have one.
-      AnimatedSize(
+      if (!widget.tool) AnimatedSize(
         duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic, alignment: Alignment.topCenter,
         child: _couponOpen || _couponOk
             ? Row(children: [

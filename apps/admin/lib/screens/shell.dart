@@ -8,10 +8,12 @@ import 'certificates.dart';
 import 'community.dart';
 import 'courses.dart';
 import 'exams.dart';
+import 'notifications.dart';
 import 'orders.dart';
 import 'payments.dart';
 import 'settings.dart';
 import 'stats.dart';
+import 'store.dart';
 import 'students.dart';
 
 class AdminShell extends StatefulWidget {
@@ -32,11 +34,13 @@ class _AdminShellState extends State<AdminShell> {
     final orders = n('orders') + n('requests');
     final tiles = <(IconData, String, String, Widget, int)>[
       (Icons.video_library_rounded, context.L('الدورات', 'Courses'), context.L('الفيديوهات والأسعار', 'Videos and prices'), const CoursesScreen(), 0),
-      (Icons.receipt_long_rounded, context.L('الاشتراكات', 'Subscriptions'), waiting(orders, 'بانتظارك', 'waiting'), const OrdersScreen(), orders),
+      (Icons.storefront_rounded, context.L('المتجر', 'Store'), context.L('الأدوات والمهارات', 'Tools and skills'), const StoreAdminScreen(), 0),
+      (Icons.receipt_long_rounded, context.L('الموافقات', 'Approvals'), waiting(orders, 'بانتظارك', 'waiting'), const OrdersScreen(), orders),
       (Icons.groups_rounded, context.L('الطلاب', 'Students'), context.L('الحسابات والمنح', 'Accounts and grants'), const StudentsScreen(), 0),
       (Icons.fact_check_rounded, context.L('الاختبارات', 'Exams'), waiting(n('exams'), 'نتيجة بانتظار الإرسال', 'results waiting'), const ExamsScreen(), n('exams')),
       (Icons.workspace_premium_rounded, context.L('الشهادات', 'Certificates'), context.L('التصميم والتسليم', 'Design and delivery'), const CertificatesScreen(), 0),
       (Icons.forum_rounded, context.L('التواصل', 'Community'), waiting(n('support'), 'رسالة جديدة', 'new messages'), const CommunityScreen(), n('support')),
+      (Icons.campaign_rounded, context.L('الإشعارات', 'Notifications'), context.L('إرسال ورسائل متكررة', 'Send and repeat'), const NotificationsScreen(), 0),
       (Icons.account_balance_rounded, context.L('الدفع', 'Payment'), context.L('البنوك والكوبونات', 'Banks and coupons'), const PaymentsScreen(), 0),
       (Icons.tune_rounded, context.L('الإعدادات', 'Settings'), context.L('فاروق والبانرات والمظهر', 'Farouq, banners, look'), const SettingsScreen(), 0),
     ];
@@ -52,12 +56,12 @@ class _AdminShellState extends State<AdminShell> {
         const gap = 12.0;
         final cols = c.maxWidth >= 760 ? 4 : 2;
         final rows = (tiles.length / cols).ceil();
-        final h = ((c.maxHeight - 66 - 16 - gap * rows) / rows).clamp(112.0, 168.0);
+        final h = ((c.maxHeight - 78 - 16 - gap * rows) / rows).clamp(116.0, 168.0);
         return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 16), children: [
           GlassCard(
             padding: EdgeInsets.zero,
             onTap: () => go(context, const StatsScreen()),
-            child: NavRow(icon: Icons.insights_rounded, title: context.L('بيانات المنصة', 'Platform numbers')),
+            child: NavRow(icon: Icons.bar_chart_rounded, title: context.L('بيانات المنصة', 'Platform numbers'), sub: context.L('الأرباح والطلاب والمبيعات', 'Income, students, sales')),
           ),
           const SizedBox(height: gap),
           GridView.builder(
@@ -122,7 +126,7 @@ class _AdminFeedScreenState extends State<AdminFeedScreen> {
           load: () async => (await AdminState.I.api.get('/api/v1/admin/feed')) as List,
           builder: (context, list, reload) => list.isEmpty ? emptyList(context.L('لا توجد تنبيهات', 'No alerts')) : ListView(padding: const EdgeInsets.all(16), children: [
             for (final n in list.cast<Map>()) GlassCard(margin: const EdgeInsets.only(bottom: 8), onTap: () => openAdminLink(Navigator.of(context), n['link'] as String?), padding: const EdgeInsets.all(14), child: Row(children: [
-              Icon(switch (n['kind']) { 'order' => Icons.receipt_long_rounded, 'support' => Icons.support_agent_rounded, 'device_request' => Icons.phonelink_lock_rounded, 'name_request' => Icons.badge_outlined, 'exam' => Icons.fact_check_outlined, 'review' => Icons.star_outline_rounded, 'certificate' => Icons.workspace_premium_outlined, _ => Icons.notifications_none_rounded }, color: context.cs.primary),
+              Icon(switch (n['kind']) { 'order' => Icons.receipt_long_rounded, 'support' => Icons.support_agent_rounded, 'device_request' => Icons.phonelink_lock_rounded, 'tool' => Icons.handyman_outlined, 'name_request' => Icons.badge_outlined, 'exam' => Icons.fact_check_outlined, 'review' => Icons.star_outline_rounded, 'certificate' => Icons.workspace_premium_outlined, _ => Icons.notifications_none_rounded }, color: context.cs.primary),
               const SizedBox(width: 12),
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(n['title'] as String? ?? '', style: context.tt.titleSmall), if (n['body'] != null) Text(n['body'] as String, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.pal.muted))])),
               const SizedBox(width: 6),

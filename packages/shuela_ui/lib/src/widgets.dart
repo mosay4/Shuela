@@ -1,5 +1,6 @@
 // Building blocks shared by both apps: glass cards, buttons, inputs, chips, state views,
 // sheets, toasts and the branded top bar.
+import 'cached_image.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -383,7 +384,7 @@ class Avatar extends StatelessWidget {
       child: Text(initials, style: TextStyle(fontWeight: FontWeight.w800, fontSize: size * 0.42, color: Colors.white, height: 1.2)),
     );
     if (url == null) return fallback;
-    return ClipRRect(borderRadius: BorderRadius.circular(square ? size * 0.28 : size / 2), child: Image.network(url!, width: size, height: size, fit: BoxFit.cover, headers: headers, errorBuilder: (_, _, _) => fallback, gaplessPlayback: true));
+    return ClipRRect(borderRadius: BorderRadius.circular(square ? size * 0.28 : size / 2), child: NetPicture(url!, width: size, height: size, headers: headers, fallback: fallback));
   }
 }
 

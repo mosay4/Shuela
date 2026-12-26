@@ -39,6 +39,7 @@ class _ShuelaStudentAppState extends State<ShuelaStudentApp> {
     _transfers.start();
     Downloads.I.init();
     phoneNotes.start();
+    app.live.start();
     app.sessionExpired.stream.listen((code) {
       final nav = navKey.currentState;
       if (nav == null) return;

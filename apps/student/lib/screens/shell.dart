@@ -1,5 +1,7 @@
-// Bottom navigation: الرئيسية / دوراتي / (فاروق، مرفوعًا في الوسط) / شهاداتي / حسابي with a sliding glass indicator.
+// Bottom navigation: الرئيسية / المتجر / (فاروق، مرفوعًا في الوسط) / دوراتي / شهاداتي with a sliding glass indicator.
+// «حسابي» is a wide side panel opened from the student's picture at the top of home.
 // Tabs keep their state; switching fades the old tab out completely before the new one appears.
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:shuela_ui/shuela_ui.dart';
@@ -12,17 +14,29 @@ import 'certificates.dart';
 import 'farouq_nav.dart';
 import 'home.dart';
 import 'my_courses.dart';
-
-class ShellController extends InheritedWidget {
-  const ShellController({super.key, required this.selectTab, required super.child});
-  final void Function(int tab) selectTab;
-  static ShellController? of(BuildContext c) => c.getInheritedWidgetOfExactType<ShellController>();
-  @override
-  bool updateShouldNotify(ShellController old) => false;
-}
+import 'store.dart';
 
 class Shell extends StatefulWidget {
   const Shell({super.key});
+  static const home = 0, store = 1, courses = 2, certificates = 3;
+  static _ShellState? _live;
+
+  /// Goes to a tab from anywhere, closing the pages above it.
+  static void open(int tab, {bool myTools = false}) {
+    final st = _live;
+    if (st == null || !st.mounted) return;
+    Navigator.of(st.context).popUntil((r) => r.isFirst);
+    st._scaffold.currentState?.closeDrawer();
+    st._select(tab);
+    if (tab == store) WidgetsBinding.instance.addPostFrameCallback((_) => st._storeKey.currentState?.show(myTools));
+  }
+  static void openAccount() {
+    final st = _live;
+    if (st == null || !st.mounted) return;
+    Navigator.of(st.context).popUntil((r) => r.isFirst);
+    st._scaffold.currentState?.openDrawer();
+  }
+
   @override
   State<Shell> createState() => _ShellState();
 }
@@ -30,18 +44,21 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> with WidgetsBindingObserver {
   int _tab = 0;
   final _homeKey = GlobalKey<HomeScreenState>();
-  late final _pages = <Widget>[HomeScreen(key: _homeKey), const MyCoursesScreen(), const CertificatesScreen(), const AccountScreen()];
+  final _storeKey = GlobalKey<StoreScreenState>();
+  final _scaffold = GlobalKey<ScaffoldState>();
+  late final _pages = <Widget>[HomeScreen(key: _homeKey), StoreScreen(key: _storeKey), const MyCoursesScreen(), const CertificatesScreen()];
 
   @override
   void initState() {
     super.initState();
+    Shell._live = this;
     WidgetsBinding.instance.addObserver(this);
     AppState.I.syncDevice();
     openWaitingLink();
   }
 
   @override
-  void dispose() { WidgetsBinding.instance.removeObserver(this); shellContext = null; super.dispose(); }
+  void dispose() { WidgetsBinding.instance.removeObserver(this); shellContext = null; if (Shell._live == this) Shell._live = null; super.dispose(); }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
@@ -59,29 +76,37 @@ class _ShellState extends State<Shell> with WidgetsBindingObserver {
     final s = context.s;
     final items = [
       (Icons.home_rounded, Icons.home_outlined, s.t('nav.home')),
+      (Icons.storefront_rounded, Icons.storefront_outlined, s.t('nav.store')),
       (Icons.play_circle_rounded, Icons.play_circle_outline_rounded, s.t('nav.my_courses')),
       (Icons.workspace_premium_rounded, Icons.workspace_premium_outlined, s.t('nav.certificates')),
-      (Icons.person_rounded, Icons.person_outline_rounded, s.t('nav.account')),
     ];
-    return ShellController(
-      selectTab: _select,
-      child: PopScope(
+    return PopScope(
         canPop: _tab == 0,
-        onPopInvokedWithResult: (didPop, _) { if (!didPop) _select(0); },
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          if (_scaffold.currentState?.isDrawerOpen ?? false) { _scaffold.currentState!.closeDrawer(); } else { _select(0); }
+        },
         child: Scaffold(
+          key: _scaffold,
           extendBody: true,
+          drawerEnableOpenDragGesture: _tab == 0,
+          drawer: Drawer(
+            width: math.min(MediaQuery.sizeOf(context).width * 0.9, 440),
+            backgroundColor: context.isDark ? const Color(0xFF0C0C0E) : context.app.tokens.lightBg,
+            shape: const RoundedRectangleBorder(borderRadius: BorderRadiusDirectional.horizontal(end: Radius.circular(30))),
+            child: context.app.signedIn ? const AccountScreen() : const _GuestGate(index: 4),
+          ),
           body: Stack(fit: StackFit.expand, children: [
             Builder(builder: (context) { shellContext = context; return const SizedBox.shrink(); }),
             Positioned.fill(child: FadeThroughStack(
               index: _tab,
-              children: [for (var i = 0; i < _pages.length; i++) i == 0 || context.app.signedIn ? _pages[i] : _GuestGate(index: i)],
+              children: [for (var i = 0; i < _pages.length; i++) i < 2 || context.app.signedIn ? _pages[i] : _GuestGate(index: i)],
             )),
             // The bar reports its full height to the page, so this sits right above Farouq.
             Builder(builder: (context) => Positioned(left: 40, right: 40, bottom: MediaQuery.paddingOf(context).bottom + 4, child: const Center(child: FarouqSays()))),
           ]),
           bottomNavigationBar: _NavBar(items: items, index: _tab, onTap: _select),
         ),
-      ),
     );
   }
 }
@@ -165,19 +190,19 @@ class _GuestGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = context.s;
-    final icon = [Icons.home_rounded, Icons.play_circle_outline_rounded, Icons.workspace_premium_outlined, Icons.person_outline_rounded][index];
+    final icon = index == 2 ? Icons.play_circle_outline_rounded : Icons.workspace_premium_outlined;
     return SafeArea(
       child: Center(
         child: Padding(
           padding: const EdgeInsets.all(28),
           child: Reveal(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              if (index == 3) ...[const ShuelaWordmark(fontSize: 40), const SizedBox(height: 14), Text(s.t('account.guest_welcome'), textAlign: TextAlign.center, style: context.tt.titleMedium), const SizedBox(height: 26)]
+              if (index == 4) ...[const ShuelaWordmark(fontSize: 40), const SizedBox(height: 14), Text(s.t('account.guest_welcome'), textAlign: TextAlign.center, style: context.tt.titleMedium), const SizedBox(height: 26)]
               else ...[Container(width: 90, height: 90, decoration: BoxDecoration(shape: BoxShape.circle, color: context.cs.primary.withValues(alpha: 0.08)), child: Icon(icon, size: 42, color: context.cs.primary)), const SizedBox(height: 18), Text(s.t('auth.guest_gate_title'), style: context.tt.titleLarge), const SizedBox(height: 8), Text(s.t('auth.guest_gate_body'), textAlign: TextAlign.center, style: context.tt.bodyLarge?.copyWith(color: context.pal.muted)), const SizedBox(height: 24)],
               PrimaryButton(label: s.t('auth.login_btn'), onPressed: () => go(context, const LoginScreen())),
               const SizedBox(height: 10),
               SoftButton(label: s.t('auth.create_account'), onPressed: () => go(context, const RegisterScreen())),
-              if (index == 3) ...[const SizedBox(height: 18), _GuestSettings()],
+              if (index == 4) ...[const SizedBox(height: 18), _GuestSettings()],
             ]),
           ),
         ),

@@ -46,33 +46,92 @@ class _CertificatesScreenState extends State<CertificatesScreen> {
         if (items == null)
           SliverFillRemaining(hasScrollBody: false, child: _err != null ? StateView(kind: StateKind.offline, message: s.t('common.offline'), actionLabel: s.t('common.retry'), onAction: _load) : const Center(child: LoadingDots()))
         else if (items.isEmpty)
-          SliverFillRemaining(hasScrollBody: false, child: StateView(kind: StateKind.empty, message: s.t('certs.empty')))
+          const SliverToBoxAdapter(child: _HowToEarn())
         else
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 6, 20, 120),
-            sliver: SliverList.builder(itemCount: items.length, itemBuilder: (context, i) {
-              final c = items[i];
-              final revoked = c['status'] == 'revoked';
-              return Reveal(delayMs: 50 * i, child: Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: GlassCard(
-                  onTap: () => go(context, CertificateScreen(code: c['code'] as String)),
-                  child: Row(children: [
-                    Container(width: 58, height: 58, decoration: BoxDecoration(color: (revoked ? context.pal.muted : context.cs.primary).withValues(alpha: 0.1), borderRadius: BorderRadius.circular(16)), child: Icon(Icons.workspace_premium_rounded, color: revoked ? context.pal.muted : context.cs.primary, size: 32)),
-                    const SizedBox(width: 14),
-                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(s.pick(c['courseTitle']), style: context.tt.titleMedium),
-                      const SizedBox(height: 4),
-                      Text('${s.t('certs.issued')}: ${date(c['issuedAt'] as int, ar: s.ar)} • ${c['scorePct']}%', style: TextStyle(color: context.pal.muted, fontSize: 13)),
-                    ])),
-                    if (revoked) Tag(s.t('certs.revoked'), color: context.pal.notice),
-                  ]),
-                ),
-              ));
-            }),
+            padding: const EdgeInsets.fromLTRB(20, 2, 20, 130),
+            sliver: SliverList.list(children: [
+              Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 14), child: Text(s.t('certs.intro'), style: TextStyle(color: context.pal.muted, height: 1.6))),
+              for (final c in items) Padding(padding: const EdgeInsets.only(bottom: 18), child: _CertificateCard(c: c)),
+            ]),
           ),
       ]),
     );
+  }
+}
+
+/// One certificate as a formal document: a quiet double frame, the course, the holder and the serial.
+class _CertificateCard extends StatelessWidget {
+  const _CertificateCard({required this.c});
+  final Map c;
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    final revoked = c['status'] == 'revoked';
+    final accent = revoked ? context.pal.muted : context.cs.primary;
+    final paper = context.isDark ? const Color(0xFF17171A) : const Color(0xFFFFFDFB);
+    final holder = (c['holderName'] as String?) ?? (context.app.me?['fullName'] as String?) ?? '';
+    Widget cell(String k, String v, {bool ltr = false}) => Expanded(child: Column(children: [
+          Text(k, style: TextStyle(color: context.pal.muted, fontSize: 12, fontWeight: FontWeight.w600)), const SizedBox(height: 3),
+          FitText(v, alignment: Alignment.center, textDirection: ltr ? TextDirection.ltr : null, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+        ]));
+    final line = Container(width: 1, height: 30, color: context.pal.border);
+    return Pressable(
+      onTap: () => go(context, CertificateScreen(code: c['code'] as String)),
+      radius: 22,
+      child: Container(
+        padding: const EdgeInsets.all(7),
+        decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(22), border: Border.all(color: accent.withValues(alpha: 0.75), width: 1.6), boxShadow: [BoxShadow(color: context.pal.shadow, blurRadius: 26, offset: const Offset(0, 10))]),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), border: Border.all(color: accent.withValues(alpha: 0.28))),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              const FlameLogo(height: 30), const SizedBox(width: 10),
+              Expanded(child: FitText(s.t('splash.org_name'), style: TextStyle(color: context.pal.muted, fontWeight: FontWeight.w700, fontSize: 13.5))),
+              const SizedBox(width: 8),
+              Tag(s.t(revoked ? 'certs.revoked' : 'certs.valid'), color: revoked ? context.pal.notice : context.pal.success, icon: revoked ? Icons.block_rounded : Icons.verified_rounded),
+            ]),
+            const SizedBox(height: 18),
+            Text(s.pick(c['courseTitle']), textAlign: TextAlign.center, style: context.tt.titleLarge?.copyWith(fontSize: 20, height: 1.5, fontWeight: FontWeight.w800)),
+            if (holder.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(s.t('certs.holder'), textAlign: TextAlign.center, style: TextStyle(color: context.pal.muted, fontSize: 12.5)),
+              const SizedBox(height: 2),
+              FitText(holder, alignment: Alignment.center, style: TextStyle(color: accent, fontSize: 19, fontWeight: FontWeight.w800, height: 1.5)),
+            ],
+            const SizedBox(height: 16), Divider(height: 1, color: accent.withValues(alpha: 0.2)), const SizedBox(height: 12),
+            Row(children: [cell(s.t('certs.issued'), date(c['issuedAt'] as int, ar: s.ar), ltr: true), line, cell(s.t('certs.score'), '${c['scorePct']}%', ltr: true), line, cell(s.t('certs.number'), '${c['serial'] ?? c['code']}', ltr: true)]),
+            const SizedBox(height: 14),
+            Container(height: 44, alignment: Alignment.center, decoration: BoxDecoration(color: accent.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(13)), child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.description_outlined, size: 19, color: accent), const SizedBox(width: 8), Text(s.t('certs.view'), style: TextStyle(color: accent, fontWeight: FontWeight.w800)),
+            ])),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Before the first certificate: what one looks like and the three steps to it.
+class _HowToEarn extends StatelessWidget {
+  const _HowToEarn();
+  @override
+  Widget build(BuildContext context) {
+    final s = context.s;
+    return Padding(padding: const EdgeInsets.fromLTRB(20, 4, 20, 130), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ClipRRect(borderRadius: BorderRadius.circular(20), child: Opacity(opacity: context.isDark ? 0.8 : 1, child: const CertificateView(name: ''))),
+      const SizedBox(height: 18),
+      Text(s.t('certs.empty'), textAlign: TextAlign.center, style: context.tt.titleMedium?.copyWith(height: 1.7)),
+      SectionTitle(s.t('certs.steps'), padding: const EdgeInsets.only(top: 22, bottom: 10)),
+      GlassCard(color: context.isDark ? null : Colors.white, child: Column(children: [
+        for (final (i, icon) in const [(1, Icons.play_lesson_outlined), (2, Icons.fact_check_outlined), (3, Icons.workspace_premium_outlined)])
+          Padding(padding: const EdgeInsets.symmetric(vertical: 9), child: Row(children: [
+            Container(width: 42, height: 42, decoration: BoxDecoration(color: context.cs.primary.withValues(alpha: 0.09), borderRadius: BorderRadius.circular(13)), child: Icon(icon, color: context.cs.primary, size: 23)),
+            const SizedBox(width: 13), Expanded(child: Text(s.t('certs.step$i'), style: const TextStyle(fontWeight: FontWeight.w700, height: 1.5))),
+          ])),
+      ])),
+    ]));
   }
 }
 
@@ -144,7 +203,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
         Reveal(child: Container(
           decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.14), blurRadius: 28, offset: const Offset(0, 12))]),
           child: ClipRRect(borderRadius: BorderRadius.circular(16), child: InteractiveViewer(maxScale: 4, child: CertificateView(
-            design: design == null ? null : NetworkImage(AppState.I.media(design)), layout: CertLayout.of((d['template'] as Map?)?['layout']),
+            design: design == null ? null : CachedPicture(AppState.I.media(design)), layout: CertLayout.of((d['template'] as Map?)?['layout']),
             name: c['holderName'] as String, url: d['verifyUrl'] as String,
           ))),
         )),
@@ -155,7 +214,7 @@ class _CertificateScreenState extends State<CertificateScreen> {
         GlassCard(child: Column(children: [
           _kv(context, s.t('certs.number'), c['serial'] as String),
           _kv(context, s.t('certs.issued'), date(c['issuedAt'] as int, ar: s.ar)),
-          _kv(context, s.ar ? 'رابط التحقق' : 'Verification link', d['verifyUrl'] as String, copy: true),
+          _kv(context, s.t('certs.link'), d['verifyUrl'] as String, copy: true),
         ])),
         const SizedBox(height: 18),
         if (!revoked) ...[

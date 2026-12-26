@@ -43,6 +43,7 @@ const deps: Deps = {
     publicBaseUrl: env.SHUELA_PUBLIC_URL ?? 'https://localhost:19443',
     mediaSecret: secret('media.secret'),
     certBaseUrl: env.SHUELA_CERT_URL ?? 'https://shuala.wuaze.com/c/', certKeyPem: certKey(),
+    toolsKey: secret('tools.key'), caPem: env.SHUELA_CA && existsSync(env.SHUELA_CA) ? readFileSync(env.SHUELA_CA, 'utf8') : undefined,
     uploadMaxImage: 8 * 1048576, uploadMaxFile: 25 * 1048576, uploadMaxVideo: Number(env.SHUELA_MAX_VIDEO_MB ?? 800) * 1048576,
     catalogPath: resolve(HERE, '../../contracts/ui_catalog.json'),
   },
@@ -130,7 +131,7 @@ setInterval(async () => {
   if (running) return;
   running = true;
   try { await app.tick(); } catch (e) { console.error('[shuela] tick', e); } finally { running = false; }
-}, 15_000).unref();
+}, 5_000).unref();
 setTimeout(() => app.tick().catch(() => {}), 2_000);
 // Nightly backup at ~03:00 server time.
 setInterval(() => { if (new Date().getHours() === 3 && new Date().getMinutes() < 1) backup().catch((e) => console.error('[shuela] backup', e)); }, 60_000).unref();

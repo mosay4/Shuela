@@ -38,6 +38,19 @@ class AppState extends ChangeNotifier {
   /// Moves when a notification arrives, so an open notifications page shows it at once.
   final noteTick = ValueNotifier<int>(0);
 
+  /// Moves when something published was edited: open pages load themselves again.
+  final liveTick = ValueNotifier<int>(0);
+
+  /// What the administration changes reaches this phone the moment it is saved.
+  late final live = Live(
+    api: () => api, path: '/api/v1/live',
+    onChange: (all, mine) async {
+      if (mine) { phoneNotes.check(); noteTick.value++; }
+      await Future.wait([if (all) refreshCatalog().catchError((_) {}), if (mine) refreshHome().catchError((_) {})]);
+      liveTick.value++;
+    },
+  );
+
   Map<String, dynamic> get config => (catalog['config'] as Map?)?.cast<String, dynamic>() ?? const {};
   Map<String, dynamic> get rules => (catalog['rules'] as Map?)?.cast<String, dynamic>() ?? const {};
   ShuelaTokens get tokens => ShuelaTokens.fromConfig((config['theme'] as Map?)?.cast<String, dynamic>());
@@ -48,6 +61,14 @@ class AppState extends ChangeNotifier {
 
   List<Map<String, dynamic>> get courses => ((catalog['courses'] as List?) ?? const []).cast<Map<String, dynamic>>();
   Map<String, dynamic>? course(String id) { for (final c in courses) { if (c['id'] == id) return c; } return null; }
+
+  List<Map<String, dynamic>> get tools => ((catalog['tools'] as List?) ?? const []).cast<Map<String, dynamic>>();
+  Map<String, dynamic>? tool(String id) { for (final t in tools) { if (t['id'] == id) return t; } return null; }
+  bool ownsTool(String id) => ((home?['ownedTools'] as List?) ?? const []).contains(id);
+  Map<String, dynamic>? toolOrder(String id) {
+    for (final o in ((home?['toolOrders'] as List?) ?? const [])) { if (o['toolId'] == id) return (o as Map).cast<String, dynamic>(); }
+    return null;
+  }
 
   /// Element overrides from the control centre (hidden / sort / label / action).
   Map<String, dynamic> element(String id) => ((config['elements'] as Map?)?[id] as Map?)?.cast<String, dynamic>() ?? const {};
@@ -92,7 +113,7 @@ class AppState extends ChangeNotifier {
   }
 
   void _expire(String code) {
-    token = null; home = null;
+    token = null; home = null; _links.clear(); live.restart();
     Native.writeToken(null);
     phoneNotes.forget(); Downloads.I.clear();
     sessionExpired.add(code);
@@ -105,8 +126,33 @@ class AppState extends ChangeNotifier {
     catalogFromCache = r.fromCache;
     final st = catalog['serverTime'];
     if (st is int && !r.fromCache) serverOffsetMs = st - DateTime.now().millisecondsSinceEpoch;
-    Api.putLocal('_', 'catalog', catalog);
+    if (!r.fromCache) Api.putLocal('_', 'catalog', catalog);
     notifyListeners();
+    unawaited(fetchPictures(_firstPictures()));
+  }
+
+  /// The pictures of the first screens, brought before the student reaches them.
+  Iterable<String> _firstPictures() => [
+        media(catalog['farouqPhoto'] as String?, w: 480),
+        for (final b in ((catalog['banners'] as List?) ?? const []).cast<Map>()) media(b['image'] as String?, w: 960),
+        for (final c in courses) media(c['cover'] as String?, w: 480),
+        for (final t in tools) media(t['cover'] as String?, w: 480),
+      ];
+
+  final Map<String, ({Future<dynamic> answer, int at})> _links = {};
+  /// Asks for a lesson's stream link before it is opened, so the video starts at once.
+  void prepareLesson(String id) {
+    final had = _links[id];
+    if (had != null && now - had.at < 8 * 60000) return;
+    final f = api.post('/api/v1/lessons/$id/play?ahead=1');
+    _links[id] = (answer: f, at: now);
+    f.then<void>((_) {}, onError: (_) { _links.remove(id); });
+  }
+  /// The prepared link, used once; a fresh one when there is none or it is getting old.
+  Future<dynamic> lessonLink(String id) async {
+    final had = _links.remove(id);
+    if (had != null && now - had.at < 8 * 60000) { try { return await had.answer; } catch (_) {} }
+    return api.post('/api/v1/lessons/$id/play');
   }
 
   Future<void> refreshHome() async {
@@ -156,7 +202,7 @@ class AppState extends ChangeNotifier {
     await Native.writeToken(t);
     await prefs.remove('guest');
     await refreshHome();
-    phoneNotes.sync();
+    phoneNotes.sync(); live.restart();
     notifyListeners();
   }
 
@@ -168,7 +214,7 @@ class AppState extends ChangeNotifier {
     if (t != null) await Api.clearAccount(t.substring(0, 8));
     await Downloads.I.clear();
     phoneNotes.forget();
-    token = null; home = null; guest = false;
+    token = null; home = null; guest = false; _links.clear(); live.restart();
     await prefs.remove('guest');
     await Native.writeToken(null);
     notifyListeners();
@@ -202,7 +248,7 @@ class AppState extends ChangeNotifier {
     } catch (_) {/* next start */}
   }
 
-  String media(String? id) => api.media(id);
+  String media(String? id, {int? w}) => api.media(id, w: w);
   Map<String, String> get authHeaders => token == null ? const {} : {'authorization': 'Bearer $token'};
   String privateFile(String id) => api.url('/api/v1/files/$id');
 }

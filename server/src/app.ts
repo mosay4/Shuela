@@ -3,6 +3,8 @@
 import type { Ctx, Deps } from './context.ts';
 import { errorResponse, json } from './lib/http.ts';
 import { buildRouter } from './routes.ts';
+import { catalogRev } from './services/catalog.ts';
+import { signal } from './services/live.ts';
 import { runDueJobs, sweep } from './services/jobs.ts';
 
 export interface AppOptions { storageRoot: string; backup?: () => Promise<{ file: string; size: number }>; listBackups?: () => unknown[]; corsOrigins?: string[] }
@@ -38,7 +40,12 @@ export function createApp(deps: Deps, opts: AppOptions) {
     }
     return res;
   }
+  // The video worker is another process: its changes to the catalog are noticed here.
+  let seen = -1;
   async function tick() {
+    const rev = await catalogRev(deps);
+    if (seen >= 0 && rev !== seen) signal(deps, 'catalog');
+    seen = rev;
     await sweep(deps);
     return runDueJobs(deps);
   }

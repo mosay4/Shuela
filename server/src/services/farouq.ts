@@ -105,14 +105,27 @@ async function retrieve(deps: Deps, courseId: string, query: string, lessonId: s
   return out.filter((x) => { const k = `${x.lessonId}:${x.second}:${x.text}`; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 16);
 }
 
+/** The whole transcript; a very long one keeps its start and the part around the student's minute. */
+function around(full: string, second: number | null) {
+  const MAX = 26_000;
+  if (full.length <= MAX) return full;
+  const lines = full.split('\n');
+  const at = lines.findIndex((x) => { const m = /^\[(?:(\d+):)?(\d+):(\d+)\]/.exec(x); return !!m && second !== null && Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) >= second; });
+  const head = full.slice(0, at < 0 ? MAX : 10_000);
+  if (at < 0) return head + '\n…';
+  let from = at, to = at, n = 0;
+  while (n < MAX - 10_000 && (from > 0 || to < lines.length)) { if (from > 0) n += lines[--from].length; if (to < lines.length) n += lines[to++].length; }
+  return `${head}\n…\n${lines.slice(from, to).join('\n')}`;
+}
+
 /** The lesson the question is about: the open one, or one named in the question; with all its known text. */
-async function lessonText(deps: Deps, courseId: string, query: string, lessonId: string | null) {
+async function lessonText(deps: Deps, courseId: string, query: string, lessonId: string | null, second: number | null) {
   const lessons = await deps.db.all<any>('SELECT id, title_ar, transcript, auto_transcript FROM lessons WHERE course_id = ? AND deleted_at IS NULL ORDER BY sort, created_at', [courseId]);
   const asked = new Set(wordsOf(plainAr(query)));
   const named = lessons.map((l) => { const w = wordsOf(plainAr(l.title_ar)); return { l, n: w.filter((x) => asked.has(x)).length / Math.max(1, w.length) }; }).sort((a, b) => b.n - a.n)[0];
   const l = lessonId ? lessons.find((x) => x.id === lessonId) : named && named.n >= 0.6 ? named.l : null;
   const full = l ? [l.transcript, l.auto_transcript].filter(Boolean).join('\n') : '';
-  return { titles: lessons.map((x, i) => `${i + 1}. ${x.title_ar}`), title: l?.title_ar ?? null, text: full.length > 7000 ? full.slice(0, 7000) + '\n…' : full };
+  return { titles: lessons.map((x, i) => `${i + 1}. ${x.title_ar}`), title: l?.title_ar ?? null, text: around(full, second) };
 }
 
 /** Re-indexes a lesson transcript ("[mm:ss] text" lines) — called when the admin saves it. */
@@ -197,7 +210,7 @@ export async function send(c: Ctx, courseId: string, body: any) {
   const user = await c.deps.db.get<any>('SELECT full_name FROM users WHERE id = ?', [c.user!.id]);
   const mem = await c.deps.db.get<any>('SELECT summary, wiped_at FROM farouq_memory WHERE user_id = ? AND course_id = ?', [c.user!.id, courseId]);
   const sources = general ? [] : await retrieve(c.deps, courseId, text, ctxLesson, ctxSecond);
-  const known = general ? null : await lessonText(c.deps, courseId, text, ctxLesson);
+  const known = general ? null : await lessonText(c.deps, courseId, text, ctxLesson, ctxSecond);
   const indexedHere = known?.text ? true : ctxLesson ? sources.some((x) => x.lessonId === ctxLesson && Number(x.second) > 0) : true;
   const history = await c.deps.db.all<any>(
     'SELECT role, content, context FROM farouq_messages WHERE user_id = ? AND course_id = ? AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 12', [c.user!.id, courseId]);

@@ -8,6 +8,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -19,9 +21,11 @@ class PhoneNotes(private val activity: Activity, engine: FlutterEngine) {
     private val manager = activity.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
     init {
+        if (Build.VERSION.SDK_INT >= 26) manager.deleteNotificationChannel("shuela_main")
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
             NotificationChannel(CHANNEL, activity.applicationInfo.loadLabel(activity.packageManager), NotificationManager.IMPORTANCE_HIGH).apply {
                 enableVibration(true); setShowBadge(true)
+                setSound(sound(), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
             })
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
@@ -42,6 +46,8 @@ class PhoneNotes(private val activity: Activity, engine: FlutterEngine) {
         }
     }
 
+    private fun sound(): Uri = Uri.parse("android.resource://${activity.packageName}/${R.raw.shuela_notify}")
+
     fun opened(intent: Intent) { take(intent)?.let { channel.invokeMethod("opened", it) } }
 
     private fun take(intent: Intent?): String? = intent?.getStringExtra(LINK)?.also { intent.removeExtra(LINK) }
@@ -50,7 +56,7 @@ class PhoneNotes(private val activity: Activity, engine: FlutterEngine) {
         val open = Intent(activity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(LINK, link)
         val tap = PendingIntent.getActivity(activity, id.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         @Suppress("DEPRECATION")
-        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(activity, CHANNEL) else Notification.Builder(activity).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL)
+        val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(activity, CHANNEL) else Notification.Builder(activity).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_VIBRATE or Notification.DEFAULT_LIGHTS).setSound(sound())
         b.setSmallIcon(R.drawable.ic_stat_shuela).setColor(0xFFA00102.toInt()).setContentTitle(title).setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body)).setAutoCancel(true).setContentIntent(tap)
         // Same tag as the pushed copy, so one notification never appears twice.
@@ -58,7 +64,7 @@ class PhoneNotes(private val activity: Activity, engine: FlutterEngine) {
     }
 
     companion object {
-        const val CHANNEL = "shuela_main"
+        const val CHANNEL = "shuela_v2" // a channel keeps its first sound for ever: a new sound needs a new name
         private const val LINK = "shuela_link"
     }
 }

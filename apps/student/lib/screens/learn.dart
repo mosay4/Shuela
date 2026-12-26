@@ -1,6 +1,5 @@
-// Study plan: days left with one progress line (no dates), the lessons as a timeline with a picture
+// Study plan: the course's banner with its title, the lessons as a timeline with a picture
 // and a short text each, and the final-exam card whose state comes from the server.
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shuela_ui/shuela_ui.dart';
 import '../core/app_state.dart';
@@ -25,17 +24,16 @@ class _LearnScreenState extends State<LearnScreen> {
   Map<String, dynamic>? _exam;
   Object? _err;
   bool _resumed = false;
-  Timer? _tick;
 
   @override
   void initState() {
     super.initState();
+    AppState.I.liveTick.addListener(_load);
     _load();
-    _tick = Timer.periodic(const Duration(seconds: 30), (_) { if (mounted) setState(() {}); });
   }
 
   @override
-  void dispose() { _tick?.cancel(); super.dispose(); }
+  void dispose() { AppState.I.liveTick.removeListener(_load); super.dispose(); }
 
   String get _cacheKey => 'learn:${widget.courseId}';
 
@@ -49,6 +47,9 @@ class _LearnScreenState extends State<LearnScreen> {
       Api.putLocal(acc, _cacheKey, d);
       if (!mounted) return;
       setState(() { _d = d; _err = null; _exam = (d['exam'] as Map?)?.cast<String, dynamic>(); });
+      final next = _next;
+      if (next != null && (d['entitlement'] as Map?)?['state'] == 'active' && _lessons.any((l) => l['id'] == next && l['hasVideo'] == true) && Downloads.I.state(next) != Saved.done) app.prepareLesson(next);
+      fetchPictures([for (final l in _lessons) if (l['thumb'] != null) app.media(l['thumb'] as String, w: 480)]);
       if (!_resumed && widget.resumeLessonId != null) { _resumed = true; _openLesson(widget.resumeLessonId!); }
     } catch (e) {
       if (mounted) setState(() => _err = e);
@@ -56,6 +57,15 @@ class _LearnScreenState extends State<LearnScreen> {
   }
 
   List<Map> get _lessons => [for (final s in ((_d?['sections'] as List?) ?? const [])) ...((s['lessons'] as List?) ?? const []).cast<Map>()];
+
+  /// Where the student stopped, otherwise the first lesson with a video.
+  String? get _next {
+    final all = _lessons, last = (_d?['lastWatch'] as Map?)?['lessonId'];
+    for (final l in all) { if (l['id'] == last && l['hasVideo'] == true) return last as String; }
+    for (final l in all) { if (l['hasVideo'] == true && l['done'] != true) return l['id'] as String; }
+    for (final l in all) { if (l['hasVideo'] == true) return l['id'] as String; }
+    return all.isEmpty ? null : all.first['id'] as String;
+  }
 
   Future<void> _openLesson(String id) async {
     final ent = (_d?['entitlement'] as Map?) ?? const {};
@@ -78,14 +88,14 @@ class _LearnScreenState extends State<LearnScreen> {
     final sections = ((d['sections'] as List?) ?? const []).cast<Map>();
     var n = 0;
     return Scaffold(
-      appBar: ShuelaTopBar(title: s.pick(course['title'])),
+      appBar: ShuelaTopBar(title: s.t('nav.my_courses')),
       body: DotsRefresh(
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 60),
           children: [
-            Reveal(child: _DurationCard(ent: ent)),
+            _CourseBanner(course: {...?app.course(widget.courseId), ...course}, lessons: _lessons.length, started: d['lastWatch'] != null, onPlay: active && _next != null ? () => _openLesson(_next!) : null),
             if (!active) ...[
               const SizedBox(height: 14),
               Reveal(delayMs: 40, child: GlassCard(
@@ -124,53 +134,72 @@ class _LearnScreenState extends State<LearnScreen> {
   }
 }
 
-class _DurationCard extends StatelessWidget {
-  const _DurationCard({required this.ent});
-  final Map ent;
+/// The course's own banner: picture, title over it, and one button that continues where the student stopped.
+class _CourseBanner extends StatelessWidget {
+  const _CourseBanner({required this.course, required this.lessons, required this.started, required this.onPlay});
+  final Map course;
+  final int lessons;
+  final bool started;
+  final VoidCallback? onPlay;
   @override
   Widget build(BuildContext context) {
-    final app = context.app;
     final s = context.s;
-    final start = ent['startsAt'] as int?;
-    final end = ent['endsAt'] as int?;
-    if (start == null || end == null) return const SizedBox();
-    final now = app.now;
-    // The line empties as the days pass, matching the number beside it.
-    final left = ((end - now) / (end - start)).clamp(0.0, 1.0);
-    return GlassCard(
-      color: context.isDark ? null : Colors.white,
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-      child: Column(children: [
-        Row(children: [
-          Expanded(child: Text(s.t('learn.left_of_sub'), style: context.tt.titleMedium)),
-          Text(ent['state'] == 'active' ? timeLeft(end, now, ar: s.ar) : s.t('course.expired'), style: TextStyle(color: context.cs.primary, fontWeight: FontWeight.w800, fontSize: 19)),
-        ]),
-        const SizedBox(height: 14),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: TweenAnimationBuilder<double>(tween: Tween(begin: 0, end: left), duration: const Duration(milliseconds: 1100), curve: Curves.easeOutCubic, builder: (_, v, _) => LinearProgressIndicator(value: v, minHeight: 7)),
-        ),
-      ]),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(26),
+      child: AspectRatio(aspectRatio: 1.35, child: Stack(fit: StackFit.expand, children: [
+        CourseCover(course: course, w: 960),
+        const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x14000000), Color(0x33000000), Color(0xE6100001)], stops: [0, 0.42, 1]))),
+        Padding(padding: const EdgeInsets.all(18), child: Column(mainAxisAlignment: MainAxisAlignment.end, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(s.pick(course['title']), maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 25, fontWeight: FontWeight.w800, height: 1.4, shadows: [Shadow(color: Color(0x99000000), blurRadius: 12)])),
+          const SizedBox(height: 12),
+          Row(children: [
+            if (onPlay != null) Pressable(onTap: onPlay, radius: 16, child: Container(
+              height: 46, padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 20, 0),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.play_arrow_rounded, color: kFlameRed, size: 27), const SizedBox(width: 6),
+                Text(s.t(started ? 'learn.enter' : 'learn.start'), style: const TextStyle(color: kFlameRed, fontWeight: FontWeight.w800, fontSize: 15.5)),
+              ]),
+            )),
+            const Spacer(),
+            const Icon(Icons.play_lesson_outlined, color: Colors.white, size: 19), const SizedBox(width: 6),
+            Text(lessonsText(lessons, ar: s.ar), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+          ]),
+        ])),
+      ])),
     );
   }
 }
 
-/// Picture of a lesson with its length in the corner; falls back to the course cover.
-class LessonThumb extends StatelessWidget {
-  const LessonThumb({super.key, required this.lesson, required this.courseId, this.width = 104});
+/// A lesson's picture, or the course cover when it has none.
+class LessonPicture extends StatelessWidget {
+  const LessonPicture({super.key, required this.lesson, required this.courseId});
   final Map lesson;
   final String courseId;
-  final double width;
   @override
   Widget build(BuildContext context) {
     final app = context.app;
     final cover = CourseCover(course: app.course(courseId) ?? const {});
     final thumb = lesson['thumb'] as String?;
+    return thumb == null ? cover : NetPicture(app.media(thumb, w: 480), fallback: cover);
+  }
+}
+
+/// Picture of a lesson with its length in the corner; falls back to the course cover.
+class LessonThumb extends StatelessWidget {
+  const LessonThumb({super.key, required this.lesson, required this.courseId, this.width = 104, this.wide = false});
+  /// 16:9 as in the player's list; otherwise a little taller.
+  final bool wide;
+  final Map lesson;
+  final String courseId;
+  final double width;
+  @override
+  Widget build(BuildContext context) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
-      child: SizedBox(width: width, height: width * 0.7, child: Stack(fit: StackFit.expand, children: [
-        if (thumb == null) cover else Image.network(app.media(thumb), fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => cover),
-        PositionedDirectional(bottom: 5, start: 5, child: Container(
+      child: SizedBox(width: width, height: width * 9 / 16 * (wide ? 1 : 1.24), child: Stack(fit: StackFit.expand, children: [
+        LessonPicture(lesson: lesson, courseId: courseId),
+        if (((lesson['durationSec'] as int?) ?? 0) > 0) PositionedDirectional(bottom: 5, end: 5, child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
           decoration: BoxDecoration(color: const Color(0xCC000000), borderRadius: BorderRadius.circular(7)),
           child: Text(clock((lesson['durationSec'] as int?) ?? 0), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700, fontFeatures: [FontFeature.tabularFigures()])),
@@ -217,7 +246,8 @@ class _LessonRow extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(s.pick(lesson['title']), maxLines: 2, overflow: TextOverflow.ellipsis, style: context.tt.titleMedium?.copyWith(fontSize: 15.5, height: 1.4)),
-                  if (short.isNotEmpty) ...[const SizedBox(height: 3), Text(short, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.pal.muted, fontSize: 12.5, height: 1.5))],
+                  if (lesson['hasVideo'] != true) ...[const SizedBox(height: 3), Text(s.t('learn.video_soon'), style: TextStyle(color: context.pal.notice, fontSize: 12.5, height: 1.5, fontWeight: FontWeight.w600))]
+                  else if (short.isNotEmpty) ...[const SizedBox(height: 3), Text(short, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.pal.muted, fontSize: 12.5, height: 1.5))],
                 ])),
                 if (!enabled) Icon(Icons.lock_outline_rounded, size: 18, color: context.pal.muted)
                 else ListenableBuilder(listenable: Downloads.I, builder: (context, _) => Downloads.I.state(lesson['id'] as String) == Saved.done ? Icon(Icons.download_done_rounded, size: 18, color: context.pal.success) : const SizedBox.shrink()),

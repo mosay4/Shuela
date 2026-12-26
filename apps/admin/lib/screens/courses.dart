@@ -25,7 +25,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
   Future<void> _create() async {
     final ok = await showFormSheet(context, title: context.L('دورة جديدة', 'New course'), fields: _courseFields(context, const [], const []), onSave: (v) async {
       final r = await _api.post('/api/v1/admin/courses', v);
-      if (mounted) await go(context, CourseEditor(courseId: r['id'] as String));
+      if (mounted) await go(context, CourseEditor(courseId: r['id'] as String, initialTab: 1));
     });
     if (ok) _key.currentState?.reload();
   }
@@ -54,7 +54,7 @@ class _CoursesScreenState extends State<CoursesScreen> {
                       padding: const EdgeInsets.all(12),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                        Row(children: [
-                        ClipRRect(borderRadius: BorderRadius.circular(14), child: Container(width: 96, height: 64, color: context.cs.primary.withValues(alpha: 0.1), child: c['cover'] != null ? Image.network(AdminState.I.media(c['cover'] as String), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()) : const Center(child: FlameLogo(height: 30)))),
+                        ClipRRect(borderRadius: BorderRadius.circular(14), child: Container(width: 96, height: 64, color: context.cs.primary.withValues(alpha: 0.1), child: c['cover'] != null ? NetPicture(AdminState.I.media(c['cover'] as String, w: 480)) : const Center(child: FlameLogo(height: 30)))),
                         const SizedBox(width: 12),
                         Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(c['titleAr'] as String? ?? '', style: context.tt.titleMedium),
@@ -134,8 +134,8 @@ class _CourseEditorState extends State<CourseEditor> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final c = _c;
-    return Scaffold(
-      appBar: ShuelaTopBar(title: c?['titleAr'] as String? ?? '…'),
+    return AdminPage(
+      title: c?['titleAr'] as String? ?? '…',
       body: c == null
           ? (_err != null ? StateView(kind: StateKind.error, message: '$_err', actionLabel: context.L('إعادة المحاولة', 'Retry'), onAction: _load) : const Center(child: LoadingDots()))
           : Column(children: [
@@ -177,27 +177,17 @@ class _DetailsTab extends StatelessWidget {
   }
 
   Future<void> _prices(BuildContext context) async {
-    final prices = ((c['prices'] as List?) ?? const []).cast<Map>();
-    Map? p(String cur) { for (final x in prices) { if (x['currency'] == cur) return x; } return null; }
-    final names = {'USD': context.L('دولار \$', 'US dollar'), 'SAR': context.L('ريال سعودي', 'Saudi riyal'), 'YER': context.L('ريال يمني', 'Yemeni rial')};
-    final init = <String, dynamic>{'displayCurrency': c['displayCurrency'] ?? (p('USD') != null || prices.isEmpty ? 'USD' : prices.first['currency'])};
-    for (final cur in names.keys) {
-      init['$cur.price'] = p(cur)?['price']; init['$cur.compare'] = p(cur)?['compare']; init['$cur.renew'] = p(cur)?['renew'];
-    }
-    final ok = await showFormSheet(context, title: context.L('أسعار الدورة', 'Prices'), initial: init, fields: [
-      FieldSpec('displayCurrency', context.L('العملة التي تظهر أولًا', 'Shown first'), kind: FieldKind.select, options: names),
-      for (final cur in names.keys) ...[
-        FieldSpec('$cur.price', '${context.L('السعر', 'Price')} — ${names[cur]}', kind: FieldKind.money),
-        FieldSpec('$cur.compare', '${context.L('السعر قبل الخصم', 'Before discount')} — ${names[cur]}', kind: FieldKind.money, more: true),
-        FieldSpec('$cur.renew', '${context.L('سعر التجديد', 'Renewal price')} — ${names[cur]}', kind: FieldKind.money, more: true),
-      ],
-    ], onSave: (v) => _api.put('/api/v1/admin/courses/${c['id']}/prices', {'displayCurrency': v['displayCurrency'], 'prices': [
-      for (final cur in names.keys) if (v['$cur.price'] != null) {'currency': cur, 'price': v['$cur.price'], 'compare': v['$cur.compare'], 'renew': v['$cur.renew'] ?? v['$cur.price']},
-    ]}));
-    if (ok) reload();
+    if (await editPrices(context, title: context.L('أسعار الدورة', 'Prices'), path: '/api/v1/admin/courses/${c['id']}/prices', prices: (c['prices'] as List?) ?? const [], display: c['displayCurrency'] as String?, renew: true)) reload();
   }
 
   Future<void> _status(BuildContext context, String status) async {
+    if (status == 'published') {
+      final bare = [for (final l in lessonsOf(c)) if (l['videoRef'] == null) l['titleAr'] as String];
+      if (lessonsOf(c).isEmpty || bare.isNotEmpty) {
+        final ok = await confirmDialog(context, title: context.L('نشر الدورة', 'Publish the course'), message: lessonsOf(c).isEmpty ? context.L('لا يوجد في الدورة أي درس بعد. هل تنشرها الآن؟', 'The course has no lessons yet. Publish anyway?') : '${context.L('دروس بدون فيديو', 'Lessons without a video')}: ${bare.take(5).join('، ')}${bare.length > 5 ? '…' : ''}', confirm: context.L('نشر', 'Publish'), cancel: context.L('رجوع', 'Back'));
+        if (!ok) return;
+      }
+    }
     try {
       await _api.put('/api/v1/admin/courses/${c['id']}/status', {'status': status});
       if (context.mounted) showToast(context, context.L('تم التحديث', 'Updated'), success: true);
@@ -224,7 +214,7 @@ class _DetailsTab extends StatelessWidget {
     final cover = c['cover'] as String?;
     return ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 40), children: [
       GlassCard(padding: EdgeInsets.zero, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (cover != null) AspectRatio(aspectRatio: 16 / 9, child: Image.network(AdminState.I.media(cover), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox())),
+        if (cover != null) AspectRatio(aspectRatio: 16 / 9, child: NetPicture(AdminState.I.media(cover, w: 960))),
         Padding(padding: const EdgeInsets.fromLTRB(16, 14, 16, 4), child: Text(c['titleAr'] as String, style: context.tt.titleLarge)),
         if ((c['cardAr'] as String?)?.isNotEmpty == true) Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(c['cardAr'] as String, style: TextStyle(color: context.pal.muted, height: 1.6))),
         const SizedBox(height: 8),
@@ -234,6 +224,8 @@ class _DetailsTab extends StatelessWidget {
           value: status == 'published', onChanged: deleted ? null : (v) => _status(context, v ? 'published' : 'hidden'),
         )),
       ])),
+      const SizedBox(height: 14),
+      PrimaryButton(label: context.L('رفع الفيديو', 'Upload video'), icon: Icons.video_call_rounded, onPressed: () => pickLessonAndUpload(context, c, reload)),
       const SizedBox(height: 14),
       GlassCard(padding: const EdgeInsets.symmetric(vertical: 4), child: Column(children: [
         NavRow(icon: Icons.edit_rounded, title: context.L('تعديل البيانات', 'Edit details'), onTap: () => _edit(context)),
@@ -258,7 +250,7 @@ class _ContentTabState extends State<_ContentTab> {
   Future<void> Function() get reload => widget.reload;
   String get _id => c['id'] as String;
   Timer? _learning;
-  void _ready() => reload();
+  void _ready() { if (mounted) reload(); }
 
   /// While Farouq is studying a video, the page looks again by itself.
   void _watch() {
@@ -282,6 +274,7 @@ class _ContentTabState extends State<_ContentTab> {
   }
 
   Future<void> _lesson(BuildContext context, String sectionId, [Map? l]) async {
+    String? fresh; var title = '';
     final ok = await showFormSheet(context, title: l == null ? context.L('درس جديد', 'New lesson') : context.L('تعديل الدرس', 'Edit lesson'), initial: {'isRequired': true, ...?l?.cast<String, dynamic>(), 'sectionId': sectionId}, fields: [
       FieldSpec('titleAr', context.L('اسم الدرس', 'Lesson name'), required: true),
       FieldSpec('thumb', context.L('صورة الدرس', 'Lesson picture'), kind: FieldKind.image, uploadKind: 'thumb'),
@@ -293,12 +286,15 @@ class _ContentTabState extends State<_ContentTab> {
       FieldSpec('titleEn', context.L('الاسم بالإنجليزية', 'Name (English)'), more: true),
       FieldSpec('shortEn', context.L('الشرح المختصر بالإنجليزية', 'Short text (English)'), kind: FieldKind.multiline, more: true),
       FieldSpec('descriptionEn', context.L('التفاصيل بالإنجليزية', 'Full details (English)'), kind: FieldKind.multiline, more: true),
-    ], onSave: (v) async {
+    ], saveLabel: l == null ? context.L('التالي: الفيديو', 'Next: the video') : null, onSave: (v) async {
       v['isRequired'] = v['isRequired'] == true || v['isRequired'] == 1;
       final url = (v.remove('newVideoUrl') as String?)?.trim() ?? '';
-      if (l == null) { await _api.post('/api/v1/admin/courses/$_id/lessons', v); } else { await _api.put('/api/v1/admin/courses/$_id/lessons/${l['id']}', v); if (url.isNotEmpty) await _api.put('/api/v1/admin/lessons/${l['id']}/video-url', {'url': url, 'resetProgress': false}); }
+      if (l == null) { title = v['titleAr'] as String; fresh = (await _api.post('/api/v1/admin/courses/$_id/lessons', v))['id'] as String?; } else { await _api.put('/api/v1/admin/courses/$_id/lessons/${l['id']}', v); if (url.isNotEmpty) await _api.put('/api/v1/admin/lessons/${l['id']}/video-url', {'url': url, 'resetProgress': false}); }
     });
-    if (ok) reload();
+    if (!ok) return;
+    await reload();
+    // A new lesson goes straight to its video.
+    if (l == null && fresh != null && context.mounted) await uploadVideo(context, {'id': fresh, 'titleAr': title}, reload);
   }
 
   Future<void> _reorder(BuildContext context, String table, List ids) async {
@@ -308,7 +304,9 @@ class _ContentTabState extends State<_ContentTab> {
   @override
   Widget build(BuildContext context) {
     final sections = ((c['sections'] as List?) ?? const []).cast<Map>().where((s) => s['deletedAt'] == null).toList();
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 60), children: [
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 14, 16, 40), children: [
+      PrimaryButton(label: context.L('رفع الفيديو', 'Upload video'), icon: Icons.video_call_rounded, onPressed: () => pickLessonAndUpload(context, c, reload)),
+      const SizedBox(height: 14),
       ReorderableListView(
         shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
@@ -364,34 +362,7 @@ class _SectionCard extends StatelessWidget {
                 key: ValueKey(lessons[j]['id']),
                 margin: const EdgeInsets.only(top: 8),
                 decoration: BoxDecoration(color: context.pal.field.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(14)),
-                child: ListTile(
-                  contentPadding: const EdgeInsetsDirectional.only(start: 4, end: 8),
-                  leading: Row(mainAxisSize: MainAxisSize.min, children: [
-                    ReorderableDragStartListener(index: j, child: const Padding(padding: EdgeInsets.all(6), child: Icon(Icons.drag_handle_rounded))),
-                    ClipRRect(borderRadius: BorderRadius.circular(9), child: Container(width: 52, height: 38, color: context.cs.primary.withValues(alpha: 0.1), child: lessons[j]['thumb'] == null ? Icon(Icons.image_outlined, size: 19, color: context.pal.muted) : Image.network(AdminState.I.media(lessons[j]['thumb'] as String), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox()))),
-                  ]),
-                  title: Text(lessons[j]['titleAr'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  subtitle: _LessonState(l: lessons[j], reload: reload),
-                  trailing: PopupMenuButton<String>(
-                    onSelected: (v) async {
-                      final l = lessons[j];
-                      switch (v) {
-                        case 'edit': onEditLesson(l);
-                        case 'video': await uploadVideo(context, l);
-                        case 'attach': await showGlassSheet<void>(context, builder: (_) => _AttachmentsSheet(lessonId: l['id'] as String, title: l['titleAr'] as String? ?? '', courseId: courseId)); reload();
-                        case 'delete':
-                          final ok = await confirmDialog(context, title: context.L('حذف الدرس', 'Delete lesson'), message: context.L('يُخفى الدرس عن الطلاب. يبقى تقدمهم محفوظًا.', 'Hidden from students; progress kept.'), confirm: context.L('حذف', 'Delete'), cancel: context.L('إلغاء', 'Cancel'));
-                          if (ok) { try { await _api.post('/api/v1/admin/lessons/${l['id']}/delete'); reload(); } catch (e) { if (context.mounted) showErr(context, e); } }
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      PopupMenuItem(value: 'video', child: Text(lessons[j]['videoRef'] == null ? context.L('رفع الفيديو', 'Upload video') : context.L('استبدال الفيديو', 'Replace video'))),
-                      PopupMenuItem(value: 'edit', child: Text(context.L('تعديل', 'Edit'))),
-                      PopupMenuItem(value: 'attach', child: Text('${context.L('الملفات', 'Files')} (${[for (final a in (lessons[j]['attachments'] as List?) ?? const []) if (a['deletedAt'] == null) a].length})')),
-                      PopupMenuItem(value: 'delete', child: Text(context.L('حذف', 'Delete'))),
-                    ],
-                  ),
-                ),
+                child: _LessonCard(index: j, l: lessons[j], courseId: courseId, onEdit: () => onEditLesson(lessons[j]), reload: reload),
               ),
           ],
         ),
@@ -422,15 +393,231 @@ Future<bool?> _askReset(BuildContext context, Map l) async {
   ));
 }
 
-Future<void> uploadVideo(BuildContext context, Map l) async {
+List<Map> lessonsOf(Map c) => [for (final s in ((c['sections'] as List?) ?? const []).cast<Map>()) if (s['deletedAt'] == null) ...((s['lessons'] as List?) ?? const []).cast<Map>().where((l) => l['deletedAt'] == null)];
+
+/// One lesson: what it is, its video with a clear button, then its files, the store's tools and Farouq.
+class _LessonCard extends StatelessWidget {
+  const _LessonCard({required this.index, required this.l, required this.courseId, required this.onEdit, required this.reload});
+  final int index;
+  final Map l;
+  final String courseId;
+  final VoidCallback onEdit;
+  final Future<void> Function() reload;
+
+  Future<void> _farouq(BuildContext context) async {
+    await showGlassSheet<void>(context, builder: (_) => _FarouqSheet(lessonId: l['id'] as String));
+    reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final files = [for (final a in (l['attachments'] as List?) ?? const []) if (a['deletedAt'] == null) a].length;
+    final tools = ((l['tools'] as List?) ?? const []).length;
+    final has = l['videoRef'] != null && l['videoKind'] != 'none';
+    Widget chip(IconData icon, String label, VoidCallback onTap, {bool on = false}) => Pressable(
+          glow: false, radius: 12, onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+            decoration: BoxDecoration(color: on ? context.cs.primary.withValues(alpha: 0.09) : context.pal.card, borderRadius: BorderRadius.circular(12), border: Border.all(color: on ? context.cs.primary.withValues(alpha: 0.3) : context.pal.border)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 17, color: on ? context.cs.primary : context.pal.muted), const SizedBox(width: 6), Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700))]),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(4, 8, 8, 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          ReorderableDragStartListener(index: index, child: const Padding(padding: EdgeInsets.all(6), child: Icon(Icons.drag_handle_rounded))),
+          ClipRRect(borderRadius: BorderRadius.circular(9), child: Container(width: 64, height: 40, color: context.cs.primary.withValues(alpha: 0.1), child: l['thumb'] == null ? Icon(Icons.image_outlined, size: 19, color: context.pal.muted) : NetPicture(AdminState.I.media(l['thumb'] as String, w: 160)))),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(l['titleAr'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+            _LessonState(l: l, reload: reload),
+          ])),
+          PopupMenuButton<String>(
+            onSelected: (v) async {
+              if (v == 'edit') return onEdit();
+              final ok = await confirmDialog(context, title: context.L('حذف الدرس', 'Delete lesson'), message: context.L('يُخفى الدرس عن الطلاب. يبقى تقدمهم محفوظًا.', 'Hidden from students; progress kept.'), confirm: context.L('حذف', 'Delete'), cancel: context.L('إلغاء', 'Cancel'));
+              if (ok) { try { await _api.post('/api/v1/admin/lessons/${l['id']}/delete'); reload(); } catch (e) { if (context.mounted) showErr(context, e); } }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'edit', child: Text(context.L('تعديل', 'Edit'))),
+              PopupMenuItem(value: 'delete', child: Text(context.L('حذف', 'Delete'))),
+            ],
+          ),
+        ]),
+        const SizedBox(height: 8),
+        Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          ListenableBuilder(listenable: Uploads.I, builder: (context, _) => Uploads.I.of(l['id'] as String) != null
+              ? const SizedBox()
+              : has
+                  ? SoftButton(label: context.L('استبدال الفيديو', 'Replace video'), height: 42, leading: const Icon(Icons.cached_rounded, size: 20), onPressed: () => uploadVideo(context, l, reload))
+                  : PrimaryButton(label: context.L('رفع الفيديو', 'Upload video'), height: 44, icon: Icons.video_call_rounded, onPressed: () => uploadVideo(context, l, reload))),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            chip(Icons.attach_file_rounded, files == 0 ? context.L('الملفات', 'Files') : '${context.L('الملفات', 'Files')} ($files)', () async { await showGlassSheet<void>(context, builder: (_) => _AttachmentsSheet(lessonId: l['id'] as String, title: l['titleAr'] as String? ?? '', courseId: courseId)); reload(); }, on: files > 0),
+            chip(Icons.storefront_rounded, tools == 0 ? context.L('أدوات المتجر', 'Store tools') : '${context.L('أدوات المتجر', 'Store tools')} ($tools)', () async { if (await showGlassSheet<bool>(context, builder: (_) => _LessonToolsSheet(lessonId: l['id'] as String, chosen: ((l['tools'] as List?) ?? const []).cast<String>())) == true) reload(); }, on: tools > 0),
+            if (has) chip(Icons.hearing_rounded, context.L('فاروق', 'Farouq'), () => _farouq(context), on: l['farouqOn'] == 1 || l['farouqOn'] == true),
+          ]),
+        ])),
+      ]),
+    );
+  }
+}
+
+/// Which of the store's tools the student sees under this lesson.
+class _LessonToolsSheet extends StatefulWidget {
+  const _LessonToolsSheet({required this.lessonId, required this.chosen});
+  final String lessonId;
+  final List<String> chosen;
+  @override
+  State<_LessonToolsSheet> createState() => _LessonToolsSheetState();
+}
+
+class _LessonToolsSheetState extends State<_LessonToolsSheet> {
+  late final _on = [...widget.chosen];
+  bool _busy = false;
+  late final Future<List<Map>> _tools = _api.get('/api/v1/admin/tools').then((r) => [for (final t in (r as List).cast<Map>()) if (t['deletedAt'] == null) t]);
+
+  Future<void> _save() async {
+    setState(() => _busy = true);
+    try { await _api.put('/api/v1/admin/lessons/${widget.lessonId}/tools', {'ids': _on}); if (mounted) Navigator.pop(context, true); }
+    catch (e) { if (mounted) { setState(() => _busy = false); showErr(context, e); } }
+  }
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.85),
+        child: Padding(padding: const EdgeInsets.fromLTRB(20, 14, 20, 18), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(context.L('الأدوات تحت هذا الدرس', 'Tools under this lesson'), style: context.tt.titleLarge, textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          Flexible(child: FutureBuilder(future: _tools, builder: (context, snap) {
+            if (snap.hasError) return Text(context.L('تعذّر التحميل', 'Could not load'), textAlign: TextAlign.center);
+            if (!snap.hasData) return const Padding(padding: EdgeInsets.all(24), child: Center(child: LoadingDots()));
+            if (snap.data!.isEmpty) return Padding(padding: const EdgeInsets.all(20), child: Text(context.L('المتجر فارغ. أضف أداة من قسم «المتجر» أولًا.', 'The store is empty. Add a tool there first.'), textAlign: TextAlign.center, style: TextStyle(color: context.pal.muted)));
+            return ListView(shrinkWrap: true, children: [for (final t in snap.data!) CheckboxListTile(
+              value: _on.contains(t['id']), activeColor: context.cs.primary, contentPadding: EdgeInsets.zero,
+              title: Text(t['titleAr'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: t['status'] == 'published' ? null : Text(context.L('لا تظهر حتى تُنشر', 'Hidden until published'), style: TextStyle(fontSize: 12, color: context.pal.notice)),
+              onChanged: (v) => setState(() => v == true ? _on.add(t['id'] as String) : _on.remove(t['id'])),
+            )]);
+          })),
+          const SizedBox(height: 12),
+          PrimaryButton(label: context.L('حفظ', 'Save'), loading: _busy, onPressed: _save),
+        ])),
+      );
+}
+
+/// Farouq and this video: whether he listens to it, and what he keeps of it.
+class _FarouqSheet extends StatefulWidget {
+  const _FarouqSheet({required this.lessonId});
+  final String lessonId;
+  @override
+  State<_FarouqSheet> createState() => _FarouqSheetState();
+}
+
+class _FarouqSheetState extends State<_FarouqSheet> {
+  Map? _d;
+  Object? _err;
+  bool _busy = false;
+  @override
+  void initState() { super.initState(); _load(); }
+  Future<void> _load() async {
+    try { final d = await _api.get('/api/v1/admin/lessons/${widget.lessonId}/knowledge') as Map; if (mounted) setState(() { _d = d; _err = null; }); }
+    catch (e) { if (mounted) setState(() => _err = e); }
+  }
+  Future<void> _run(Future<dynamic> Function() f) async {
+    setState(() => _busy = true);
+    try { await f(); } catch (e) { if (mounted) showErr(context, e); }
+    await _load();
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _d, text = (d?['text'] as String?)?.trim() ?? '';
+    final state = switch (d?['status']) {
+      'done' => context.L('استمع فاروق إلى الفيديو كاملًا، وهذا ما حفظه منه:', 'Farouq heard all of it. This is what he keeps:'),
+      'queued' || 'running' => context.L('فاروق يستمع إلى الفيديو الآن…', 'Farouq is listening now…'),
+      'failed' => context.L('تعذّر على فاروق فهم الفيديو', 'Farouq could not read the video'),
+      _ => context.L('فاروق لا يعرف محتوى هذا الفيديو', 'Farouq does not know this video'),
+    };
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.88),
+      child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 14, 20, 20), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(context.L('فاروق وهذا الدرس', 'Farouq and this lesson'), style: context.tt.titleLarge, textAlign: TextAlign.center),
+        const SizedBox(height: 10),
+        if (d == null) Padding(padding: const EdgeInsets.all(24), child: Center(child: _err == null ? const LoadingDots() : Text('$_err')))
+        else ...[
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: Text(context.L('يستمع إلى الفيديو ويجيب عن أي نقطة فيه', 'Listens to the video and answers about it'), style: context.tt.titleSmall), value: d['farouqOn'] == true, onChanged: _busy ? null : (v) => _run(() => _api.put('/api/v1/admin/lessons/${widget.lessonId}/farouq', {'on': v}))),
+          if (d['farouqOn'] == true) ...[
+            Text(state, style: TextStyle(color: context.pal.muted, height: 1.6)),
+            if (d['status'] == 'done' && text.isNotEmpty) Container(margin: const EdgeInsets.only(top: 10), padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: context.pal.field, borderRadius: BorderRadius.circular(14)), child: SelectableText(text, style: const TextStyle(height: 1.8))),
+            if (const ['done', 'failed', 'none'].contains(d['status'])) Padding(padding: const EdgeInsets.only(top: 12), child: SoftButton(label: context.L('يستمع إليه من جديد', 'Listen again'), leading: const Icon(Icons.replay_rounded), onPressed: _busy ? null : () => _run(() => _api.post('/api/v1/admin/lessons/${widget.lessonId}/analyse')))),
+          ],
+        ],
+      ])),
+    );
+  }
+}
+
+/// «رفع الفيديو» for the whole course: a new lesson from the video itself, or any lesson already there.
+Future<void> pickLessonAndUpload(BuildContext context, Map c, Future<void> Function() reload) async {
+  final lessons = lessonsOf(c);
+  final pick = lessons.isEmpty ? 'new' : await showGlassSheet<Object>(context, builder: (ctx) => ConstrainedBox(
+    constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.8),
+    child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 14, 16, 18), children: [
+      Text(ctx.L('الفيديو لأي درس؟', 'Which lesson?'), style: ctx.tt.titleLarge, textAlign: TextAlign.center),
+      const SizedBox(height: 10),
+      NavRow(icon: Icons.add_rounded, title: ctx.L('درس جديد', 'A new lesson'), onTap: () => Navigator.pop(ctx, 'new')),
+      for (final l in lessons) NavRow(
+        icon: l['videoRef'] == null ? Icons.video_call_rounded : Icons.play_circle_outline_rounded, title: l['titleAr'] as String,
+        sub: l['videoRef'] == null ? ctx.L('بدون فيديو', 'No video') : '${clock((l['durationSec'] as int?) ?? 0)} • ${ctx.L('استبدال الفيديو', 'Replace')}',
+        onTap: () => Navigator.pop(ctx, l),
+      ),
+    ]),
+  ));
+  if (pick == null || !context.mounted) return;
+  if (pick is Map) return uploadVideo(context, pick, reload);
+  final f = await _pickVideo(context);
+  if (f == null || !context.mounted) return;
+  final title = await askText(context, title: context.L('اسم الدرس', 'Lesson name'), initial: f.$1.name.replaceFirst(RegExp(r'\.[^.]+$'), '').replaceAll('_', ' '), confirm: context.L('التالي', 'Next'));
+  if (title == null || !context.mounted) return;
+  final farouq = await _askFarouq(context, true);
+  if (farouq == null) return;
+  try {
+    final sections = [for (final s in ((c['sections'] as List?) ?? const []).cast<Map>()) if (s['deletedAt'] == null) s];
+    final section = sections.isEmpty ? (await _api.post('/api/v1/admin/courses/${c['id']}/sections', {'titleAr': 'الدروس'}))['id'] : sections.last['id'];
+    final id = (await _api.post('/api/v1/admin/courses/${c['id']}/lessons', {'titleAr': title, 'sectionId': section, 'isRequired': true}))['id'] as String;
+    Uploads.I.add(VideoUpload(id, title, f.$1, f.$2, false, farouq: farouq));
+    await reload();
+    if (context.mounted) showToast(context, context.L('بدأ الرفع، ويمكنك متابعة عملك', 'Uploading, you can go on working'), success: true);
+  } catch (e) { if (context.mounted) showErr(context, e); }
+}
+
+Future<(PlatformFile, int)?> _pickVideo(BuildContext context) async {
+  final f = await FilePicker.pickFile(type: FileType.video);
+  if (f == null) return null;
+  final size = await f.length() ?? 0;
+  if (size > 0) return (f, size);
+  if (context.mounted) showToast(context, context.L('تعذّرت قراءة الفيديو', 'Could not read the video'));
+  return null;
+}
+
+Future<bool?> _askFarouq(BuildContext context, bool on) => askChoice<bool>(context,
+    title: context.L('فاروق والفيديو', 'Farouq and the video'),
+    message: context.L('يستمع فاروق إلى الفيديو كاملًا ويحفظ ما قيل فيه، فيجيب الطالب عن أي نقطة.', 'Farouq hears the whole video and keeps what was said, to answer about any point.'),
+    options: {true: context.L('نعم، يستمع إليه', 'Yes, listen'), false: context.L('لا', 'No')}, initial: on, confirm: context.L('بدء الرفع', 'Start uploading'));
+
+Future<void> uploadVideo(BuildContext context, Map l, [Future<void> Function()? reload]) async {
   bool? reset;
   try { reset = await _askReset(context, l); } catch (e) { if (context.mounted) showErr(context, e); return; }
   if (reset == null || !context.mounted) return;
-  final f = await FilePicker.pickFile(type: FileType.video);
-  if (f == null) return;
-  final size = await f.length() ?? 0;
-  if (size == 0) { if (context.mounted) showToast(context, context.L('تعذّرت قراءة الفيديو', 'Could not read the video')); return; }
-  Uploads.I.add(VideoUpload(l['id'] as String, l['titleAr'] as String? ?? '', f, size, reset));
+  final f = await _pickVideo(context);
+  if (f == null || !context.mounted) return;
+  final farouq = await _askFarouq(context, l['farouqOn'] == null || l['farouqOn'] == 1 || l['farouqOn'] == true);
+  if (farouq == null) return;
+  Uploads.I.add(VideoUpload(l['id'] as String, l['titleAr'] as String? ?? '', f.$1, f.$2, reset, farouq: farouq));
+  if (context.mounted) showToast(context, context.L('بدأ الرفع، ويمكنك متابعة عملك', 'Uploading, you can go on working'), success: true);
 }
 
 /// Under the lesson's name: the running upload, or its length and what Farouq knows of it.

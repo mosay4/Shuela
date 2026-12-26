@@ -83,7 +83,7 @@ export async function servePrivate(c: Ctx, fileId: string) {
   const uid = c.user?.id;
   if (!uid) throw forbidden();
   let ok = false;
-  if (f.kind === 'receipt') ok = !!(await c.deps.db.get('SELECT 1 FROM orders WHERE receipt_file = ? AND user_id = ?', [fileId, uid]));
+  if (f.kind === 'receipt') ok = !!(await c.deps.db.get('SELECT 1 FROM orders WHERE receipt_file = ? AND user_id = ? UNION SELECT 1 FROM tool_orders WHERE receipt_file = ? AND user_id = ?', [fileId, uid, fileId, uid]));
   else if (f.kind === 'avatar') ok = !!(await c.deps.db.get('SELECT 1 FROM users WHERE avatar_file = ? AND id = ?', [fileId, uid]));
   else if (f.kind === 'support') ok = !!(await c.deps.db.get('SELECT 1 FROM support_messages m JOIN support_threads t ON t.id = m.thread_id WHERE m.image_file = ? AND t.user_id = ?', [fileId, uid]));
   else if (f.kind === 'farouq') ok = f.owner_type === 'user' && f.owner_id === uid;

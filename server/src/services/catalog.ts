@@ -10,6 +10,8 @@ import { subscriptionState, subscriptionsForUser, DAY } from './entitlement.ts';
 import { examState } from './exam.ts';
 import { farouqPhoto, farouqPopup } from './farouq.ts';
 import { serveFile } from './files.ts';
+import { signal } from './live.ts';
+import { homeTools, toolCards } from './tools.ts';
 
 export async function catalogRev(deps: Deps) {
   return (await deps.db.get<{ value: number }>("SELECT value FROM counters WHERE name = 'catalog_rev'"))?.value ?? 0;
@@ -17,6 +19,7 @@ export async function catalogRev(deps: Deps) {
 
 export async function bumpCatalog(deps: Deps) {
   await deps.db.run("INSERT INTO counters(name,value) VALUES ('catalog_rev',1) ON CONFLICT(name) DO UPDATE SET value = value + 1");
+  signal(deps, 'catalog');
 }
 
 const cache = new Map<string, { at: number; etag: string; body: any }>();
@@ -65,7 +68,7 @@ export async function catalog(c: Ctx) {
     const body = {
       configVersion: cfg.version, config: cfg.doc, rules: r, farouqPhoto: await farouqPhoto(c.deps), farouqPopup: await farouqPopup(c.deps),
       categories: cats.map((x) => ({ id: x.id, name: { ar: x.name_ar, en: x.name_en } })),
-      courses: summaries,
+      courses: summaries, tools: await toolCards(c.deps),
       banners: banners.map((b) => ({ id: b.id, image: b.image_file, title: b.title, target: b.target, durationMs: b.duration_ms, aspect: b.aspect })),
       serverTime: now,
     };
@@ -100,6 +103,7 @@ export async function meHome(c: Ctx) {
   const unread = await c.deps.db.get<{ n: number }>('SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND read_at IS NULL', [uid]);
   const support = await c.deps.db.get<{ n: number }>('SELECT COALESCE(SUM(unread_user),0) n FROM support_threads WHERE user_id = ?', [uid]);
   return {
+    ...(await homeTools(c.deps, uid)),
     me: {
       id: u.id, publicId: u.public_id, fullName: u.full_name, email: u.email, emailVerified: !!u.email_verified, whatsapp: u.whatsapp, countryCode: u.country_code,
       avatar: u.avatar_file, nameConfirmed: !!u.name_confirmed_at, nameLocked: !!u.name_locked, lang: u.lang, createdAt: u.created_at,
@@ -163,6 +167,7 @@ export async function learn(c: Ctx, courseId: string) {
   const saved = new Set((await c.deps.db.all<any>('SELECT lesson_id FROM saved_lessons WHERE user_id = ?', [uid])).map((x) => x.lesson_id));
   const atts = await c.deps.db.all<any>('SELECT a.id, a.lesson_id, a.title, a.allow_download, f.mime, f.size FROM attachments a JOIN files f ON f.id = a.file_id WHERE a.deleted_at IS NULL AND a.lesson_id IN (SELECT id FROM lessons WHERE course_id = ?) ORDER BY a.sort', [courseId]);
   const last = await c.deps.db.get<any>('SELECT lesson_id AS lessonId, position FROM last_watch WHERE user_id = ? AND course_id = ?', [uid, courseId]);
+  const links = await c.deps.db.all<any>("SELECT x.lesson_id, x.tool_id FROM lesson_tools x JOIN tools t ON t.id = x.tool_id AND t.status = 'published' AND t.deleted_at IS NULL WHERE x.lesson_id IN (SELECT id FROM lessons WHERE course_id = ?) ORDER BY x.sort", [courseId]);
   const lessonView = (l: any) => {
     const p = prog.get(l.id);
     const valid = p && p.video_version === l.video_version;
@@ -174,6 +179,7 @@ export async function learn(c: Ctx, courseId: string) {
       fill: need > 0 ? Math.min(1, watched / need) : 0, done: !!(valid && (p.completed_at || (need > 0 && watched >= need))),
       position: valid ? p.last_position : 0, saved: saved.has(l.id),
       attachments: atts.filter((a) => a.lesson_id === l.id).map((a) => ({ id: a.id, title: a.title, download: !!a.allow_download, mime: a.mime, size: a.size })),
+      tools: links.filter((x) => x.lesson_id === l.id).map((x) => x.tool_id),
     };
   };
   return {
@@ -196,15 +202,18 @@ export async function play(c: Ctx, lessonId: string) {
   if (l.video_kind === 'none') throw notFound('no_video', 'لم يُرفع فيديو هذا الدرس بعد');
   const now = c.deps.clock.now();
   const p = await c.deps.db.get<any>('SELECT last_position, video_version FROM progress WHERE user_id = ? AND lesson_id = ?', [c.user!.id, lessonId]);
-  await c.deps.db.run(`INSERT INTO last_watch(user_id,course_id,lesson_id,position,updated_at) VALUES (?,?,?,?,?)
+  // `ahead`: the app only prepares the link so the video starts at once when it is opened.
+  if (!c.url.searchParams.has('ahead')) await c.deps.db.run(`INSERT INTO last_watch(user_id,course_id,lesson_id,position,updated_at) VALUES (?,?,?,?,?)
     ON CONFLICT(user_id,course_id) DO UPDATE SET lesson_id = excluded.lesson_id, updated_at = excluded.updated_at`, [c.user!.id, l.course_id, lessonId, p?.last_position ?? 0, now]);
   const exp = Math.min(now + PLAY_TTL, st.sub.ends_at);
-  let url: string;
+  let url: string, hdUrl: string | null = null;
   if (l.video_kind === 'file') {
-    const tok = makeSignedToken(c.deps.cfg.mediaSecret, { t: 'v', f: l.video_ref, u: c.user!.id, l: lessonId, exp });
-    url = `${c.deps.cfg.publicBaseUrl}/api/v1/stream/${tok}`;
+    const link = (f: string) => `${c.deps.cfg.publicBaseUrl}/api/v1/stream/${makeSignedToken(c.deps.cfg.mediaSecret, { t: 'v', f, u: c.user!.id, l: lessonId, exp })}`;
+    // The light copy starts at once on a slow connection; the original stays one tap away.
+    url = link(l.light_ref ?? l.video_ref);
+    if (l.light_ref) hdUrl = link(l.video_ref);
   } else url = l.video_ref;
-  return { url, expiresAt: exp, watermark: c.user!.publicId, resumeAt: p && p.video_version === l.video_version ? p.last_position : 0, durationSec: l.duration_sec, videoVersion: l.video_version };
+  return { url, hdUrl, expiresAt: exp, watermark: c.user!.publicId, resumeAt: p && p.video_version === l.video_version ? p.last_position : 0, durationSec: l.duration_sec, videoVersion: l.video_version };
 }
 
 const DOWNLOAD_TTL = 12 * 3_600_000;
@@ -216,11 +225,12 @@ export async function download(c: Ctx, lessonId: string) {
   const st = await subscriptionState(c.deps, c.user!.id, l.course_id);
   if (st.state !== 'active') throw forbidden('subscription_inactive', 'اشترك للوصول إلى الدروس');
   if (l.video_kind === 'none') throw notFound('no_video', 'لم يُرفع فيديو هذا الدرس بعد');
+  const ref = l.light_ref ?? l.video_ref;
   const base = { version: `${l.video_ref}`, videoVersion: l.video_version, endsAt: st.sub.ends_at, watermark: c.user!.publicId, durationSec: l.duration_sec };
   if (l.video_kind !== 'file') return { ...base, url: l.video_ref, size: null, mime: null };
-  const f = await c.deps.db.get<any>('SELECT size, mime FROM files WHERE id = ?', [l.video_ref]);
+  const f = await c.deps.db.get<any>('SELECT size, mime FROM files WHERE id = ?', [ref]);
   if (!f) throw notFound('no_video', 'لم يُرفع فيديو هذا الدرس بعد');
-  const tok = makeSignedToken(c.deps.cfg.mediaSecret, { t: 'v', f: l.video_ref, u: c.user!.id, l: lessonId, exp: Math.min(c.deps.clock.now() + DOWNLOAD_TTL, st.sub.ends_at) });
+  const tok = makeSignedToken(c.deps.cfg.mediaSecret, { t: 'v', f: ref, u: c.user!.id, l: lessonId, exp: Math.min(c.deps.clock.now() + DOWNLOAD_TTL, st.sub.ends_at) });
   return { ...base, url: `${c.deps.cfg.publicBaseUrl}/api/v1/stream/${tok}`, size: f.size, mime: f.mime };
 }
 

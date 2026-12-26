@@ -26,7 +26,7 @@ class FarouqAvatar extends StatelessWidget {
     );
     return ClipRRect(
       borderRadius: BorderRadius.circular(size * 0.3),
-      child: photo == null ? fallback : Image.network(AppState.I.media(photo), width: size, height: size, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => fallback),
+      child: photo == null ? fallback : NetPicture(AppState.I.media(photo, w: 480), width: size, height: size, fallback: fallback),
     );
   }
 }

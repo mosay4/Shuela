@@ -1,4 +1,4 @@
-// Talking with students: support conversations, everyone's reviews, and one message to all phones.
+// Talking with students: support conversations and everyone's reviews.
 import 'package:flutter/material.dart';
 import 'package:shuela_ui/shuela_ui.dart';
 import '../core/state.dart';
@@ -14,79 +14,7 @@ class CommunityScreen extends StatelessWidget {
   Widget build(BuildContext context) => TabsPage(title: context.L('التواصل', 'Community'), tabs: [
         (context.L('الرسائل', 'Messages'), const SupportInbox(), (context.st.badges['support'] ?? 0) as int),
         (context.L('التقييمات', 'Reviews'), const ReviewsList(), 0),
-        (context.L('إشعار للجميع', 'Notify all'), const BroadcastTab(), 0),
       ]);
-}
-
-/// Write it, choose who, send. It reaches the phone's notification centre at once.
-class BroadcastTab extends StatefulWidget {
-  const BroadcastTab({super.key});
-  @override
-  State<BroadcastTab> createState() => _BroadcastTabState();
-}
-
-class _BroadcastTabState extends State<BroadcastTab> with AutomaticKeepAliveClientMixin {
-  final _title = TextEditingController(), _body = TextEditingController();
-  final _key = GlobalKey<LoaderState<List>>();
-  String _aud = 'all';
-  String? _image;
-  bool _busy = false;
-  @override
-  bool get wantKeepAlive => true;
-  @override
-  void dispose() { _title.dispose(); _body.dispose(); super.dispose(); }
-
-  Future<void> _send() async {
-    final title = _title.text.trim(), body = _body.text.trim();
-    if (title.isEmpty || body.isEmpty) { showToast(context, context.L('اكتب العنوان والرسالة', 'Write the title and the message')); return; }
-    setState(() => _busy = true);
-    try {
-      final aud = _aud == 'all' ? {'type': 'all'} : {'type': 'status', 'status': _aud};
-      final n = (await _api.post('/api/v1/admin/broadcasts/preview', {'audience': aud}))['count'] as int;
-      if (!mounted) return;
-      final ok = await confirmDialog(context, title: context.L('إرسال الإشعار', 'Send'), message: context.L('يصل الآن إلى $n من الطلاب.', 'Reaches $n students now.'), confirm: context.L('إرسال', 'Send'), cancel: context.L('إلغاء', 'Cancel'));
-      if (!ok) return;
-      await _api.post('/api/v1/admin/broadcasts', {'title': title, 'body': body, 'link': null, 'imageFile': _image, 'audience': aud, 'scheduledAt': null});
-      if (!mounted) return;
-      _title.clear(); _body.clear();
-      setState(() => _image = null);
-      Sounds.play(Tone.send, volume: 0.5);
-      showToast(context, context.L('أُرسل الإشعار', 'Sent'), success: true);
-      _key.currentState?.reload();
-    } catch (e) { if (mounted) showErr(context, e); } finally { if (mounted) setState(() => _busy = false); }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    return Loader<List>(
-      key: _key,
-      load: () async => (await _api.get('/api/v1/admin/broadcasts')) as List,
-      builder: (context, list, reload) => ListView(padding: const EdgeInsets.all(16), children: [
-        GlassCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          TextField(controller: _title, maxLength: 120, decoration: InputDecoration(labelText: context.L('عنوان الإشعار', 'Title'), counterText: '')),
-          const SizedBox(height: 12),
-          TextField(controller: _body, minLines: 3, maxLines: 6, maxLength: 1000, decoration: InputDecoration(labelText: context.L('الرسالة', 'Message'), counterText: '', alignLabelWithHint: true)),
-          const SizedBox(height: 14),
-          ChoiceRow<String>(value: _aud, onChanged: (v) => setState(() => _aud = v), options: {'all': context.L('كل الطلاب', 'Everyone'), 'active_any': context.L('المشتركون', 'Subscribed'), 'never_subscribed': context.L('غير المشتركين', 'Not subscribed')}),
-          const SizedBox(height: 14),
-          ImageField(label: context.L('صورة (اختياري)', 'Picture (optional)'), fileId: _image, kind: 'notification', onChanged: (id) => setState(() => _image = id)),
-          const SizedBox(height: 16),
-          PrimaryButton(label: context.L('إرسال', 'Send'), icon: Icons.send_rounded, loading: _busy, onPressed: _send),
-        ])),
-        if (list.isNotEmpty) SectionTitle(context.L('الإشعارات السابقة', 'Sent before'), padding: const EdgeInsets.fromLTRB(4, 18, 4, 10)),
-        for (final b in list.cast<Map>()) GlassCard(margin: const EdgeInsets.only(bottom: 8), padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(b['title'] as String, style: context.tt.titleSmall),
-          Text(b['body'] as String, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: context.pal.muted)),
-          const SizedBox(height: 4),
-          Row(children: [
-            Expanded(child: Text('${b['sentCount'] ?? 0} ${context.L('مستلم', 'recipients')} • ${date((b['scheduledAt'] ?? b['createdAt']) as int, ar: true, time: true)}', style: TextStyle(fontSize: 12, color: context.pal.muted))),
-            if (b['status'] == 'scheduled') TextButton(onPressed: () async { try { await _api.post('/api/v1/admin/broadcasts/${b['id']}/cancel'); reload(); } catch (e) { if (context.mounted) showErr(context, e); } }, child: Text(context.L('إلغاء الموعد', 'Cancel'))),
-          ]),
-        ])),
-      ]),
-    );
-  }
 }
 
 class SupportInbox extends StatelessWidget {

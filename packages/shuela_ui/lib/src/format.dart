@@ -58,7 +58,7 @@ String timeLeft(int endsAt, int now, {required bool ar}) {
 
 /// Remaining time split for the entitlement header (days, then hours/minutes under a day).
 ({int days, int hours, int minutes}) remaining(int endsAt, int now) {
-  final ms = (endsAt - now).clamp(0, 1 << 52);
+  final ms = endsAt > now ? endsAt - now : 0;
   final d = ms ~/ 86400000;
   final h = (ms % 86400000) ~/ 3600000;
   final m = (ms % 3600000) ~/ 60000;

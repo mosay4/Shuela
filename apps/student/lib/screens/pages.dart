@@ -9,6 +9,7 @@ import 'farouq.dart';
 import 'learn.dart';
 import 'notifications.dart';
 import 'shell.dart';
+import 'store.dart';
 import 'support.dart';
 import 'transfer.dart';
 import 'exam.dart';
@@ -31,17 +32,25 @@ Future<void> openTarget(BuildContext context, String? target) async {
       await go(context, CourseScreen(courseId: id));
     case 'category':
     case 'open_category': // packages were removed from the app: older banners land on the course list
-      ShellController.of(context)?.selectTab(0);
+      Shell.open(Shell.home);
+    case 'store':
+    case 'open_store':
+      Shell.open(Shell.store);
+    case 'my_tools':
+    case 'open_my_tools':
+      Shell.open(Shell.store, myTools: true);
+    case 'tool':
+      await go(context, ToolScreen(toolId: id));
     case 'transfer':
       await openTransfer(context);
     case 'my_courses':
     case 'open_my_courses':
-      ShellController.of(context)?.selectTab(1);
+      Shell.open(Shell.courses);
     case 'certificates':
     case 'open_certificates':
-      ShellController.of(context)?.selectTab(2);
+      Shell.open(Shell.certificates);
     case 'open_account':
-      ShellController.of(context)?.selectTab(3);
+      Shell.openAccount();
     case 'support':
     case 'open_support':
       await go(context, const SupportScreen());
@@ -111,7 +120,7 @@ class InfoPage extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 14),
                 child: switch (blocks[i]['kind']) {
-                  'image' => ClipRRect(borderRadius: BorderRadius.circular(context.pal.radius), child: Image.network(app.media(blocks[i]['file'] as String?), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox())),
+                  'image' => ClipRRect(borderRadius: BorderRadius.circular(context.pal.radius), child: NetPicture(app.media(blocks[i]['file'] as String?, w: 960))),
                   'button' => PrimaryButton(label: s.pick(blocks[i]), onPressed: () => openTarget(context, blocks[i]['action'] == 'open_page' ? 'page:${blocks[i]['target']}' : (blocks[i]['target'] != null ? '${blocks[i]['action']}:${blocks[i]['target']}' : blocks[i]['action'] as String?))),
                   _ => GlassCard(child: SelectableText(s.pick(blocks[i]), style: context.tt.bodyLarge?.copyWith(height: 1.8))),
                 },

@@ -9,6 +9,7 @@ import { rules } from './config.ts';
 import { applyActivation, subscriptionState } from './entitlement.ts';
 import { notifyAdmins, notifyUser } from './notify.ts';
 import { saveUpload } from './files.ts';
+import { signal } from './live.ts';
 
 interface Quote {
   courseId: string; currency: string; kind: 'purchase' | 'renewal';
@@ -267,13 +268,14 @@ export async function suspendSubscription(c: Ctx, userId: string, courseId: stri
   if (!r.changes) throw notFound('subscription_not_found');
   await c.deps.db.run(auditStmt(c, suspend ? 'subscription.suspend' : 'subscription.resume', 'user', userId, { courseId, reason }).sql,
     auditStmt(c, suspend ? 'subscription.suspend' : 'subscription.resume', 'user', userId, { courseId, reason }).params);
+  signal(c.deps, `user:${userId}`);
   return { ok: true };
 }
 
 export async function duplicateReceipts(deps: Deps, orderId: string) {
   const o = await deps.db.get<any>('SELECT receipt_sha256 FROM orders WHERE id = ?', [orderId]);
   if (!o?.receipt_sha256) return [];
-  return deps.db.all('SELECT id, number, status, user_id AS userId FROM orders WHERE receipt_sha256 = ? AND id != ?', [o.receipt_sha256, orderId]);
+  return deps.db.all('SELECT id, number, status, user_id AS userId FROM orders WHERE receipt_sha256 = ? AND id != ? UNION ALL SELECT id, number, status, user_id FROM tool_orders WHERE receipt_sha256 = ?', [o.receipt_sha256, orderId, o.receipt_sha256]);
 }
 
 export async function ensureOwnOrder(c: Ctx, id: string) {
